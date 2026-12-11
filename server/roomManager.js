@@ -18,7 +18,7 @@ const AVATAR_COLORS = [
   '#5C3D2E',
 ];
 
-const MAX_MESSAGES_PER_ROOM = 100;
+const MAX_MESSAGES_PER_ROOM = 1000;
 
 function hashPassword(rawPassword) {
   const clean = String(rawPassword || '').trim();
@@ -145,7 +145,6 @@ class RoomManager {
       }
     }
 
-    // Leave any previous room only after password check passes
     this.leaveRoom(socket);
 
     let room = this.rooms.get(roomId);
