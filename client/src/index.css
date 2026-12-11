@@ -28,6 +28,7 @@ body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
   min-height: 100vh;
+  min-height: 100dvh;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -54,10 +55,11 @@ input {
   position: relative;
   overflow: hidden;
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 20px;
   background: var(--bg-primary);
 }
 
@@ -95,7 +97,7 @@ input {
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border-strong);
   border-radius: 24px;
-  padding: 34px;
+  padding: 32px 26px;
   box-shadow: 0 24px 50px rgba(74, 52, 36, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.75);
 }
 
@@ -165,7 +167,7 @@ input {
   border: 1px solid var(--border);
   background: #fffcf7;
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 16px;
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -232,10 +234,15 @@ input {
   border: 1px solid rgba(180, 75, 62, 0.25);
   padding: 8px 14px;
   font-size: 13px;
+  white-space: nowrap;
 }
 
 .btn-danger:hover {
   background: rgba(180, 75, 62, 0.18);
+}
+
+.leave-short {
+  display: none;
 }
 
 .active-rooms-box {
@@ -292,6 +299,7 @@ input {
 /* Workspace Layout with Warm Beige & Brown Mode-Reactive Glow */
 .workspace-shell {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   transition: background 0.6s ease;
@@ -318,13 +326,13 @@ input {
   height: 64px;
   padding: 0 24px;
   border-bottom: 1px solid var(--border);
-  background: rgba(250, 244, 236, 0.82);
+  background: rgba(250, 244, 236, 0.86);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   position: sticky;
   top: 0;
   z-index: 10;
@@ -333,7 +341,8 @@ input {
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .topbar-title {
@@ -346,16 +355,21 @@ input {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 5px 12px;
+  padding: 5px 10px;
   font-size: 13px;
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
 }
 
-.room-pill strong {
+.room-code-text {
   color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
 }
 
 .copy-btn {
@@ -367,6 +381,7 @@ input {
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .copy-btn:hover {
@@ -376,7 +391,8 @@ input {
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .status-badge {
@@ -385,7 +401,7 @@ input {
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
-  padding: 5px 11px;
+  padding: 5px 10px;
   border-radius: 999px;
   background: rgba(107, 127, 94, 0.14);
   border: 1px solid rgba(107, 127, 94, 0.3);
@@ -404,6 +420,11 @@ input {
   border-radius: 50%;
   background: currentColor;
   box-shadow: 0 0 6px currentColor;
+}
+
+/* Mobile Tab Bar (hidden on desktop) */
+.mobile-tabs {
+  display: none;
 }
 
 .workspace-grid {
@@ -522,7 +543,7 @@ input {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   background: var(--bg-elevated);
   padding: 5px;
   border-radius: 14px;
@@ -533,7 +554,7 @@ input {
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  padding: 8px 14px;
+  padding: 8px 13px;
   border-radius: 10px;
   font-size: 13px;
   font-weight: 600;
@@ -577,7 +598,7 @@ input {
   background: #fffcf7;
   color: var(--text-primary);
   font-family: 'JetBrains Mono', monospace;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   text-align: center;
   outline: none;
@@ -596,6 +617,8 @@ input {
 }
 
 .ring-svg {
+  width: 100%;
+  height: 100%;
   transform: rotate(-90deg);
 }
 
@@ -629,8 +652,8 @@ input {
 }
 
 .btn-timer-main {
-  min-width: 142px;
-  padding: 13px 26px;
+  min-width: 132px;
+  padding: 13px 24px;
   font-size: 15px;
   color: #fffaf3;
   font-weight: 700;
@@ -660,7 +683,8 @@ input {
 /* Chat Panel */
 .chat-panel {
   height: calc(100vh - 106px);
-  min-height: 460px;
+  height: calc(100dvh - 106px);
+  min-height: 420px;
 }
 
 .chat-messages {
@@ -731,7 +755,7 @@ input {
 }
 
 .typing-bar {
-  min-height: 24px;
+  min-height: 22px;
   padding: 2px 16px;
   font-size: 12px;
   color: var(--text-secondary);
@@ -746,15 +770,127 @@ input {
   gap: 8px;
 }
 
-@media (max-width: 1080px) {
+/* Mobile-First Responsive Layout */
+@media (max-width: 960px) {
+  .topbar {
+    height: 56px;
+    padding: 0 12px;
+  }
+
+  .topbar-title,
+  .room-label,
+  .status-text,
+  .leave-full {
+    display: none;
+  }
+
+  .leave-short {
+    display: inline;
+  }
+
+  .brand-badge {
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
+    border-radius: 10px;
+  }
+
+  .room-code-text {
+    max-width: 110px;
+  }
+
+  .status-badge {
+    padding: 6px;
+  }
+
+  .btn-danger {
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+
+  .mobile-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 8px 12px;
+    background: rgba(250, 244, 236, 0.72);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .mobile-tab {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    padding: 8px 6px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .mobile-tab.active {
+    background: #fffcf7;
+    color: var(--text-primary);
+    border-color: var(--border);
+    box-shadow: 0 2px 8px rgba(74, 52, 36, 0.08);
+  }
+
+  .mobile-badge {
+    background: var(--accent-focus);
+    color: #fffaf3;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+  }
+
   .workspace-grid {
     grid-template-columns: 1fr;
-    padding: 14px;
+    padding: 12px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    gap: 0;
   }
+
+  .mobile-hidden {
+    display: none !important;
+  }
+
+  .panel {
+    height: calc(100dvh - 130px);
+    min-height: 0;
+  }
+
+  .timer-panel {
+    padding: 18px 14px;
+    gap: 16px;
+    overflow-y: auto;
+  }
+
+  .mode-tab {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .ring-wrapper {
+    width: 220px;
+    height: 220px;
+  }
+
+  .timer-digits {
+    font-size: 46px;
+  }
+
   .chat-panel {
-    height: 440px;
+    height: calc(100dvh - 130px);
+    min-height: 0;
   }
-  .topbar-title {
-    display: none;
+
+  .chat-form {
+    padding: 10px;
   }
 }

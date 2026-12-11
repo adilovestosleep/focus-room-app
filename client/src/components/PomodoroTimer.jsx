@@ -22,6 +22,7 @@ export default function PomodoroTimer({
   onSetMode,
   onSetCustom,
   onSkip,
+  className = '',
 }) {
   const [customMinutes, setCustomMinutes] = useState('45');
 
@@ -48,7 +49,7 @@ export default function PomodoroTimer({
   };
 
   return (
-    <section className="panel timer-panel">
+    <section className={`panel timer-panel ${className}`}>
       <div className="mode-tabs" role="tablist" aria-label="Timer modes">
         {Object.entries(MODE_CONFIG).map(([key, item]) => (
           <button

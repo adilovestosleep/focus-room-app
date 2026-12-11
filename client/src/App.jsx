@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { socket } from './socket';
 import JoinScreen from './components/JoinScreen';
 import OnlineUsers from './components/OnlineUsers';
@@ -13,6 +13,13 @@ const INITIAL_TIMER = {
   completedSessions: 0,
   updatedBy: 'System',
 };
+
+function formatMiniTime(totalSeconds) {
+  const safe = Math.max(0, totalSeconds);
+  const mins = String(Math.floor(safe / 60)).padStart(2, '0');
+  const secs = String(safe % 60).padStart(2, '0');
+  return `${mins}:${secs}`;
+}
 
 function playCompletionChime() {
   try {
@@ -48,6 +55,11 @@ export default function App() {
   const [typingUsers, setTypingUsers] = useState([]);
   const [timer, setTimer] = useState(INITIAL_TIMER);
   const [copied, setCopied] = useState(false);
+  const [mobileTab, setMobileTab] = useState('timer');
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const mobileTabRef = useRef(mobileTab);
+  mobileTabRef.current = mobileTab;
 
   useEffect(() => {
     const onConnect = () => {
@@ -76,6 +88,9 @@ export default function App() {
 
     const onChatMessage = (msg) => {
       setMessages((prev) => [...prev, msg]);
+      if (msg.type === 'message' && mobileTabRef.current !== 'chat') {
+        setUnreadCount((count) => count + 1);
+      }
     };
 
     const onTyping = (names) => {
@@ -111,9 +126,18 @@ export default function App() {
     };
   }, [session]);
 
+  const handleSelectMobileTab = (tab) => {
+    setMobileTab(tab);
+    if (tab === 'chat') {
+      setUnreadCount(0);
+    }
+  };
+
   const handleJoin = ({ username, roomId }) => {
     const nextSession = { username, roomId };
     setSession(nextSession);
+    setMobileTab('timer');
+    setUnreadCount(0);
     if (!socket.connected) {
       socket.connect();
     } else {
@@ -131,6 +155,7 @@ export default function App() {
     setMessages([]);
     setTypingUsers([]);
     setTimer(INITIAL_TIMER);
+    setUnreadCount(0);
   };
 
   const handleCopyRoom = async () => {
@@ -156,8 +181,8 @@ export default function App() {
           <div className="brand-badge">F</div>
           <span className="topbar-title">FocusRoom</span>
           <div className="room-pill">
-            <span>Room</span>
-            <strong>#{activeRoomId || session.roomId}</strong>
+            <span className="room-label">Room</span>
+            <strong className="room-code-text">#{activeRoomId || session.roomId}</strong>
             <button type="button" className="copy-btn" onClick={handleCopyRoom}>
               {copied ? 'Copied!' : 'Copy'}
             </button>
@@ -167,18 +192,45 @@ export default function App() {
         <div className="topbar-right">
           <span className={`status-badge ${isConnected ? '' : 'offline'}`}>
             <span className="status-dot" />
-            {isConnected ? 'Live' : 'Reconnecting...'}
+            <span className="status-text">{isConnected ? 'Live' : 'Reconnecting'}</span>
           </span>
           <button type="button" className="btn btn-danger" onClick={handleLeave}>
-            Leave Room
+            <span className="leave-full">Leave Room</span>
+            <span className="leave-short">Leave</span>
           </button>
         </div>
       </header>
+
+      <nav className="mobile-tabs" aria-label="Mobile navigation">
+        <button
+          type="button"
+          className={`mobile-tab ${mobileTab === 'timer' ? 'active' : ''}`}
+          onClick={() => handleSelectMobileTab('timer')}
+        >
+          Timer ({formatMiniTime(timer.remainingSeconds)})
+        </button>
+        <button
+          type="button"
+          className={`mobile-tab ${mobileTab === 'chat' ? 'active' : ''}`}
+          onClick={() => handleSelectMobileTab('chat')}
+        >
+          Chat
+          {unreadCount > 0 && <span className="mobile-badge">{unreadCount}</span>}
+        </button>
+        <button
+          type="button"
+          className={`mobile-tab ${mobileTab === 'users' ? 'active' : ''}`}
+          onClick={() => handleSelectMobileTab('users')}
+        >
+          Online ({users.length})
+        </button>
+      </nav>
 
       <main className="workspace-grid">
         <OnlineUsers
           users={users}
           currentSocketId={currentUser?.socketId || socket.id}
+          className={mobileTab !== 'users' ? 'mobile-hidden' : ''}
         />
 
         <PomodoroTimer
@@ -189,6 +241,7 @@ export default function App() {
           onSetMode={(mode) => socket.emit('timer:setMode', { mode })}
           onSetCustom={(minutes) => socket.emit('timer:setCustom', { minutes })}
           onSkip={() => socket.emit('timer:skip')}
+          className={mobileTab !== 'timer' ? 'mobile-hidden' : ''}
         />
 
         <ChatPanel
@@ -198,6 +251,7 @@ export default function App() {
           currentUsername={currentUser?.username || session.username}
           onSendMessage={(text) => socket.emit('chat:send', { text })}
           onTypingChange={(isTyping) => socket.emit('chat:typing', { isTyping })}
+          className={mobileTab !== 'chat' ? 'mobile-hidden' : ''}
         />
       </main>
     </div>

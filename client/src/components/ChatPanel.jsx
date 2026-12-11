@@ -14,6 +14,7 @@ export default function ChatPanel({
   currentUsername,
   onSendMessage,
   onTypingChange,
+  className = '',
 }) {
   const [draft, setDraft] = useState('');
   const bottomRef = useRef(null);
@@ -54,7 +55,7 @@ export default function ChatPanel({
   const othersTyping = typingUsers.filter((name) => name !== currentUsername);
 
   return (
-    <section className="panel chat-panel">
+    <section className={`panel chat-panel ${className}`}>
       <div className="panel-header">
         <h2>Live Chat</h2>
         <span className="room-chip-count">{messages.length}</span>
@@ -78,7 +79,7 @@ export default function ChatPanel({
             >
               <div
                 className="avatar"
-                style={{ backgroundColor: msg.color || '#6366f1' }}
+                style={{ backgroundColor: msg.color || '#8B5A2B' }}
               >
                 {msg.sender.charAt(0).toUpperCase()}
               </div>

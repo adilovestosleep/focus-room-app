@@ -1,8 +1,8 @@
 import React from 'react';
 
-export default function OnlineUsers({ users, currentSocketId }) {
+export default function OnlineUsers({ users, currentSocketId, className = '' }) {
   return (
-    <aside className="panel">
+    <aside className={`panel ${className}`}>
       <div className="panel-header">
         <h2>Online</h2>
         <span className="room-chip-count">{users.length}</span>
