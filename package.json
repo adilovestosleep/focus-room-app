@@ -1,0 +1,20 @@
+{
+  "name": "focus-room-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Real-time collaborative room app with live chat and shared Pomodoro timer (React, Node.js, Express, Socket.io)",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "dev": "concurrently -n SERVER,CLIENT -c cyan,magenta \"npm run dev:server\" \"npm run dev:client\"",
+    "desktop:install": "npm --prefix desktop install",
+    "desktop": "npm --prefix desktop start",
+    "desktop:build": "npm run build && npm --prefix desktop run build:win",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

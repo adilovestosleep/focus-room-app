@@ -1,0 +1,205 @@
+import React, { useEffect, useState } from 'react';
+import { socket } from './socket';
+import JoinScreen from './components/JoinScreen';
+import OnlineUsers from './components/OnlineUsers';
+import PomodoroTimer from './components/PomodoroTimer';
+import ChatPanel from './components/ChatPanel';
+
+const INITIAL_TIMER = {
+  mode: 'focus',
+  durationSeconds: 25 * 60,
+  remainingSeconds: 25 * 60,
+  isRunning: false,
+  completedSessions: 0,
+  updatedBy: 'System',
+};
+
+function playCompletionChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    [523.25, 659.25].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+      gain.gain.setValueAtTime(0.12, now + idx * 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.4);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.16);
+      osc.stop(now + idx * 0.16 + 0.42);
+    });
+  } catch {
+    // Audio playback may be blocked if user hasn't interacted yet
+  }
+}
+
+export default function App() {
+  const [session, setSession] = useState(null);
+  const [activeRoomId, setActiveRoomId] = useState('');
+  const [isConnected, setIsConnected] = useState(socket.connected);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [users, setUsers] = useState([]);
+  const [messages, setMessages] = useState([]);
+  const [typingUsers, setTypingUsers] = useState([]);
+  const [timer, setTimer] = useState(INITIAL_TIMER);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const onConnect = () => {
+      setIsConnected(true);
+      if (session) {
+        socket.emit('room:join', session);
+      }
+    };
+
+    const onDisconnect = () => {
+      setIsConnected(false);
+    };
+
+    const onRoomState = (payload) => {
+      setActiveRoomId(payload.roomId || '');
+      setCurrentUser(payload.currentUser);
+      setUsers(payload.users || []);
+      setMessages(payload.messages || []);
+      setTimer(payload.timer || INITIAL_TIMER);
+      setTypingUsers(payload.typingUsers || []);
+    };
+
+    const onRoomUsers = (nextUsers) => {
+      setUsers(nextUsers || []);
+    };
+
+    const onChatMessage = (msg) => {
+      setMessages((prev) => [...prev, msg]);
+    };
+
+    const onTyping = (names) => {
+      setTypingUsers(names || []);
+    };
+
+    const onTimerState = (nextTimer) => {
+      setTimer(nextTimer);
+    };
+
+    const onTimerCompleted = () => {
+      playCompletionChime();
+    };
+
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.on('room:state', onRoomState);
+    socket.on('room:users', onRoomUsers);
+    socket.on('chat:message', onChatMessage);
+    socket.on('room:typing', onTyping);
+    socket.on('timer:state', onTimerState);
+    socket.on('timer:completed', onTimerCompleted);
+
+    return () => {
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      socket.off('room:state', onRoomState);
+      socket.off('room:users', onRoomUsers);
+      socket.off('chat:message', onChatMessage);
+      socket.off('room:typing', onTyping);
+      socket.off('timer:state', onTimerState);
+      socket.off('timer:completed', onTimerCompleted);
+    };
+  }, [session]);
+
+  const handleJoin = ({ username, roomId }) => {
+    const nextSession = { username, roomId };
+    setSession(nextSession);
+    if (!socket.connected) {
+      socket.connect();
+    } else {
+      socket.emit('room:join', nextSession);
+    }
+  };
+
+  const handleLeave = () => {
+    socket.emit('room:leave');
+    socket.disconnect();
+    setSession(null);
+    setActiveRoomId('');
+    setCurrentUser(null);
+    setUsers([]);
+    setMessages([]);
+    setTypingUsers([]);
+    setTimer(INITIAL_TIMER);
+  };
+
+  const handleCopyRoom = async () => {
+    const code = activeRoomId || session?.roomId;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard API unavailable
+    }
+  };
+
+  if (!session) {
+    return <JoinScreen onJoin={handleJoin} />;
+  }
+
+  return (
+    <div className="workspace-shell" data-mode={timer.mode}>
+      <header className="topbar">
+        <div className="topbar-left">
+          <div className="brand-badge">F</div>
+          <span className="topbar-title">FocusRoom</span>
+          <div className="room-pill">
+            <span>Room</span>
+            <strong>#{activeRoomId || session.roomId}</strong>
+            <button type="button" className="copy-btn" onClick={handleCopyRoom}>
+              {copied ? 'Copied!' : 'Copy'}
+            </button>
+          </div>
+        </div>
+
+        <div className="topbar-right">
+          <span className={`status-badge ${isConnected ? '' : 'offline'}`}>
+            <span className="status-dot" />
+            {isConnected ? 'Live' : 'Reconnecting...'}
+          </span>
+          <button type="button" className="btn btn-danger" onClick={handleLeave}>
+            Leave Room
+          </button>
+        </div>
+      </header>
+
+      <main className="workspace-grid">
+        <OnlineUsers
+          users={users}
+          currentSocketId={currentUser?.socketId || socket.id}
+        />
+
+        <PomodoroTimer
+          timer={timer}
+          onStart={() => socket.emit('timer:start')}
+          onPause={() => socket.emit('timer:pause')}
+          onReset={() => socket.emit('timer:reset')}
+          onSetMode={(mode) => socket.emit('timer:setMode', { mode })}
+          onSetCustom={(minutes) => socket.emit('timer:setCustom', { minutes })}
+          onSkip={() => socket.emit('timer:skip')}
+        />
+
+        <ChatPanel
+          messages={messages}
+          typingUsers={typingUsers}
+          currentSocketId={currentUser?.socketId || socket.id}
+          currentUsername={currentUser?.username || session.username}
+          onSendMessage={(text) => socket.emit('chat:send', { text })}
+          onTypingChange={(isTyping) => socket.emit('chat:typing', { isTyping })}
+        />
+      </main>
+    </div>
+  );
+}
