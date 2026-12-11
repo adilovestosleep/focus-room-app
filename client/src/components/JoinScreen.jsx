@@ -10,9 +10,10 @@ function generateRoomCode() {
   return `${adj}-${noun}-${num}`;
 }
 
-export default function JoinScreen({ onJoin }) {
+export default function JoinScreen({ onJoin, joinError, isJoining }) {
   const [username, setUsername] = useState('');
   const [roomId, setRoomId] = useState('study-lounge');
+  const [password, setPassword] = useState('');
   const [activeRooms, setActiveRooms] = useState([]);
 
   useEffect(() => {
@@ -25,7 +26,7 @@ export default function JoinScreen({ onJoin }) {
         }
       })
       .catch(() => {
-        // Server might still be starting up; ignore quietly
+        // Server might still be waking up; ignore quietly
       });
 
     return () => {
@@ -35,8 +36,12 @@ export default function JoinScreen({ onJoin }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!username.trim() || !roomId.trim()) return;
-    onJoin({ username: username.trim(), roomId: roomId.trim() });
+    if (!username.trim() || !roomId.trim() || isJoining) return;
+    onJoin({
+      username: username.trim(),
+      roomId: roomId.trim(),
+      password: password.trim(),
+    });
   };
 
   return (
@@ -55,6 +60,12 @@ export default function JoinScreen({ onJoin }) {
         <p className="join-subtitle">
           Drop into a shared room to see who&apos;s online, message live, and stay locked in on a synchronized Pomodoro timer.
         </p>
+
+        {joinError && (
+          <div className="join-error" role="alert">
+            {joinError}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit}>
           <div className="field-group">
@@ -95,8 +106,21 @@ export default function JoinScreen({ onJoin }) {
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary">
-            Enter Room
+          <div className="field-group">
+            <label htmlFor="roomPassword">Room Password (Optional)</label>
+            <input
+              id="roomPassword"
+              className="text-input"
+              type="password"
+              placeholder="Leave blank for open room"
+              maxLength={48}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+
+          <button type="submit" className="btn btn-primary" disabled={isJoining}>
+            {isJoining ? 'Joining...' : 'Enter Room'}
           </button>
         </form>
 
@@ -113,6 +137,7 @@ export default function JoinScreen({ onJoin }) {
                 >
                   <span className="room-chip-dot" />
                   <span>#{room.roomId}</span>
+                  {room.hasPassword && <span className="lock-tag">Locked</span>}
                   <span className="room-chip-count">{room.userCount} online</span>
                 </button>
               ))}

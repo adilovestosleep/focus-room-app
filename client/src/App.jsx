@@ -5,6 +5,8 @@ import OnlineUsers from './components/OnlineUsers';
 import PomodoroTimer from './components/PomodoroTimer';
 import ChatPanel from './components/ChatPanel';
 
+const SESSION_STORAGE_KEY = 'focusroom_session';
+
 const INITIAL_TIMER = {
   mode: 'focus',
   durationSeconds: 25 * 60,
@@ -13,6 +15,36 @@ const INITIAL_TIMER = {
   completedSessions: 0,
   updatedBy: 'System',
 };
+
+function readSavedSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.username && parsed.roomId) {
+      return parsed;
+    }
+  } catch {
+    // Ignore invalid storage
+  }
+  return null;
+}
+
+function saveSession(nextSession) {
+  try {
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(nextSession));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearSavedSession() {
+  try {
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
+}
 
 function formatMiniTime(totalSeconds) {
   const safe = Math.max(0, totalSeconds);
@@ -46,8 +78,12 @@ function playCompletionChime() {
 }
 
 export default function App() {
-  const [session, setSession] = useState(null);
+  const [session, setSession] = useState(() => readSavedSession());
+  const [hasJoined, setHasJoined] = useState(false);
+  const [isJoining, setIsJoining] = useState(() => Boolean(readSavedSession()));
+  const [joinError, setJoinError] = useState('');
   const [activeRoomId, setActiveRoomId] = useState('');
+  const [hasPassword, setHasPassword] = useState(false);
   const [isConnected, setIsConnected] = useState(socket.connected);
   const [currentUser, setCurrentUser] = useState(null);
   const [users, setUsers] = useState([]);
@@ -61,11 +97,39 @@ export default function App() {
   const mobileTabRef = useRef(mobileTab);
   mobileTabRef.current = mobileTab;
 
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+
+  // Auto-rejoin saved session if iOS/mobile reloaded the suspended tab
+  useEffect(() => {
+    if (session && !socket.connected) {
+      socket.connect();
+    }
+  }, []);
+
+  // Reconnect immediately when returning from background/minimized app
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && sessionRef.current) {
+        if (!socket.connected) {
+          socket.connect();
+        } else {
+          socket.emit('room:join', sessionRef.current);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
+
   useEffect(() => {
     const onConnect = () => {
       setIsConnected(true);
-      if (session) {
-        socket.emit('room:join', session);
+      if (sessionRef.current) {
+        socket.emit('room:join', sessionRef.current);
       }
     };
 
@@ -75,11 +139,27 @@ export default function App() {
 
     const onRoomState = (payload) => {
       setActiveRoomId(payload.roomId || '');
+      setHasPassword(Boolean(payload.hasPassword));
       setCurrentUser(payload.currentUser);
       setUsers(payload.users || []);
       setMessages(payload.messages || []);
       setTimer(payload.timer || INITIAL_TIMER);
       setTypingUsers(payload.typingUsers || []);
+      setHasJoined(true);
+      setIsJoining(false);
+      setJoinError('');
+      if (sessionRef.current) {
+        saveSession(sessionRef.current);
+      }
+    };
+
+    const onRoomError = (payload) => {
+      clearSavedSession();
+      setSession(null);
+      setHasJoined(false);
+      setIsJoining(false);
+      setJoinError(payload?.message || 'Unable to join room.');
+      socket.disconnect();
     };
 
     const onRoomUsers = (nextUsers) => {
@@ -108,6 +188,7 @@ export default function App() {
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('room:state', onRoomState);
+    socket.on('room:error', onRoomError);
     socket.on('room:users', onRoomUsers);
     socket.on('chat:message', onChatMessage);
     socket.on('room:typing', onTyping);
@@ -118,13 +199,14 @@ export default function App() {
       socket.off('connect', onConnect);
       socket.off('disconnect', onDisconnect);
       socket.off('room:state', onRoomState);
+      socket.off('room:error', onRoomError);
       socket.off('room:users', onRoomUsers);
       socket.off('chat:message', onChatMessage);
       socket.off('room:typing', onTyping);
       socket.off('timer:state', onTimerState);
       socket.off('timer:completed', onTimerCompleted);
     };
-  }, [session]);
+  }, []);
 
   const handleSelectMobileTab = (tab) => {
     setMobileTab(tab);
@@ -133,9 +215,11 @@ export default function App() {
     }
   };
 
-  const handleJoin = ({ username, roomId }) => {
-    const nextSession = { username, roomId };
+  const handleJoin = ({ username, roomId, password = '' }) => {
+    const nextSession = { username, roomId, password };
     setSession(nextSession);
+    setJoinError('');
+    setIsJoining(true);
     setMobileTab('timer');
     setUnreadCount(0);
     if (!socket.connected) {
@@ -146,10 +230,15 @@ export default function App() {
   };
 
   const handleLeave = () => {
+    clearSavedSession();
     socket.emit('room:leave');
     socket.disconnect();
     setSession(null);
+    setHasJoined(false);
+    setIsJoining(false);
+    setJoinError('');
     setActiveRoomId('');
+    setHasPassword(false);
     setCurrentUser(null);
     setUsers([]);
     setMessages([]);
@@ -170,8 +259,14 @@ export default function App() {
     }
   };
 
-  if (!session) {
-    return <JoinScreen onJoin={handleJoin} />;
+  if (!hasJoined) {
+    return (
+      <JoinScreen
+        onJoin={handleJoin}
+        joinError={joinError}
+        isJoining={isJoining}
+      />
+    );
   }
 
   return (
@@ -182,7 +277,8 @@ export default function App() {
           <span className="topbar-title">FocusRoom</span>
           <div className="room-pill">
             <span className="room-label">Room</span>
-            <strong className="room-code-text">#{activeRoomId || session.roomId}</strong>
+            <strong className="room-code-text">#{activeRoomId || session?.roomId}</strong>
+            {hasPassword && <span className="lock-tag">Locked</span>}
             <button type="button" className="copy-btn" onClick={handleCopyRoom}>
               {copied ? 'Copied!' : 'Copy'}
             </button>
@@ -248,7 +344,7 @@ export default function App() {
           messages={messages}
           typingUsers={typingUsers}
           currentSocketId={currentUser?.socketId || socket.id}
-          currentUsername={currentUser?.username || session.username}
+          currentUsername={currentUser?.username || session?.username}
           onSendMessage={(text) => socket.emit('chat:send', { text })}
           onTypingChange={(isTyping) => socket.emit('chat:typing', { isTyping })}
           className={mobileTab !== 'chat' ? 'mobile-hidden' : ''}

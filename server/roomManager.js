@@ -1,3 +1,5 @@
+const crypto = require('crypto');
+
 const TIMER_PRESETS = {
   focus: 25 * 60,
   shortBreak: 5 * 60,
@@ -18,6 +20,12 @@ const AVATAR_COLORS = [
 
 const MAX_MESSAGES_PER_ROOM = 100;
 
+function hashPassword(rawPassword) {
+  const clean = String(rawPassword || '').trim();
+  if (!clean) return null;
+  return crypto.createHash('sha256').update(clean).digest('hex');
+}
+
 function pickAvatarColor(seedText) {
   let hash = 0;
   for (let i = 0; i < seedText.length; i += 1) {
@@ -26,14 +34,15 @@ function pickAvatarColor(seedText) {
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
 
-function createRoomState(roomId) {
+function createRoomState(roomId, passwordHash = null) {
   return {
     id: roomId,
-    users: new Map(), // socketId -> { socketId, username, color, joinedAt }
-    typingUsers: new Set(), // usernames currently typing
+    passwordHash,
+    users: new Map(),
+    typingUsers: new Set(),
     messages: [],
     timer: {
-      mode: 'focus', // 'focus' | 'shortBreak' | 'longBreak' | 'custom'
+      mode: 'focus',
       durationSeconds: TIMER_PRESETS.focus,
       remainingSeconds: TIMER_PRESETS.focus,
       isRunning: false,
@@ -56,7 +65,6 @@ class RoomManager {
   startTicker() {
     if (this.tickInterval) return;
 
-    // Server-authoritative 1-second tick loop for all active room timers
     this.tickInterval = setInterval(() => {
       for (const [roomId, room] of this.rooms.entries()) {
         if (!room.timer.isRunning) continue;
@@ -90,14 +98,6 @@ class RoomManager {
       .slice(0, 32);
   }
 
-  getOrCreateRoom(rawRoomId) {
-    const roomId = this.normalizeRoomId(rawRoomId) || 'general';
-    if (!this.rooms.has(roomId)) {
-      this.rooms.set(roomId, createRoomState(roomId));
-    }
-    return this.rooms.get(roomId);
-  }
-
   serializeUsers(room) {
     return Array.from(room.users.values()).sort((a, b) => a.joinedAt - b.joinedAt);
   }
@@ -129,10 +129,31 @@ class RoomManager {
     return msg;
   }
 
-  joinRoom(socket, { roomId: rawRoomId, username: rawUsername }) {
+  joinRoom(socket, { roomId: rawRoomId, username: rawUsername, password: rawPassword }) {
+    const roomId = this.normalizeRoomId(rawRoomId) || 'general';
+    const incomingHash = hashPassword(rawPassword);
+
+    const existingRoom = this.rooms.get(roomId);
+    if (existingRoom && existingRoom.passwordHash) {
+      if (!incomingHash || existingRoom.passwordHash !== incomingHash) {
+        socket.emit('room:error', {
+          message: incomingHash
+            ? 'Incorrect room password. Please try again.'
+            : 'This room is password-protected. Enter the room password to join.',
+        });
+        return null;
+      }
+    }
+
+    // Leave any previous room only after password check passes
     this.leaveRoom(socket);
 
-    const room = this.getOrCreateRoom(rawRoomId);
+    let room = this.rooms.get(roomId);
+    if (!room) {
+      room = createRoomState(roomId, incomingHash);
+      this.rooms.set(roomId, room);
+    }
+
     const username = String(rawUsername || 'Guest').trim().slice(0, 24) || 'Guest';
 
     const user = {
@@ -150,6 +171,7 @@ class RoomManager {
 
     socket.emit('room:state', {
       roomId: room.id,
+      hasPassword: Boolean(room.passwordHash),
       currentUser: user,
       users: this.serializeUsers(room),
       messages: room.messages,
@@ -372,6 +394,7 @@ class RoomManager {
       list.push({
         roomId: room.id,
         userCount: room.users.size,
+        hasPassword: Boolean(room.passwordHash),
         mode: room.timer.mode,
         isRunning: room.timer.isRunning,
       });
