@@ -70,11 +70,13 @@ export default function ChatPanel({
   currentSocketId,
   currentUsername,
   onSendMessage,
+  onDeleteMessage,
   onToggleReaction,
   onTypingChange,
   className = '',
 }) {
   const [draft, setDraft] = useState('');
+  const [replyingTo, setReplyingTo] = useState(null);
   const [activeReactMsgId, setActiveReactMsgId] = useState(null);
   const [showScrollBtn, setShowScrollBtn] = useState(false);
 
@@ -168,7 +170,6 @@ export default function ChatPanel({
     const value = e.target.value;
     setDraft(value);
 
-    // Auto-resize textarea up to 4 lines
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
       textareaRef.current.style.height = `${Math.min(96, textareaRef.current.scrollHeight)}px`;
@@ -185,8 +186,9 @@ export default function ChatPanel({
 
   const submitMessage = () => {
     if (!draft.trim()) return;
-    onSendMessage(draft);
+    onSendMessage(draft, replyingTo);
     setDraft('');
+    setReplyingTo(null);
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
@@ -203,6 +205,25 @@ export default function ChatPanel({
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       submitMessage();
+    }
+  };
+
+  const handleStartReply = (msg) => {
+    setReplyingTo({
+      id: msg.id,
+      sender: msg.sender,
+      text: msg.text.slice(0, 120),
+    });
+    setActiveReactMsgId(null);
+    textareaRef.current?.focus();
+  };
+
+  const scrollToMessage = (messageId) => {
+    const el = document.getElementById(`msg-${messageId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add('highlight-flash');
+      setTimeout(() => el.classList.remove('highlight-flash'), 1100);
     }
   };
 
@@ -265,6 +286,7 @@ export default function ChatPanel({
             return (
               <div
                 key={msg.id}
+                id={`msg-${msg.id}`}
                 className={`chat-bubble-row ${isMine ? 'mine' : ''} ${
                   isGrouped ? 'grouped' : ''
                 } ${msg.status ? 'pending' : ''}`}
@@ -305,8 +327,8 @@ export default function ChatPanel({
                               onClick={() =>
                                 setActiveReactMsgId((p) => (p === msg.id ? null : msg.id))
                               }
-                              title="Add reaction"
-                              aria-label="Add reaction"
+                              title="Reply or react"
+                              aria-label="Reply or react"
                             >
                               +
                             </button>
@@ -314,6 +336,18 @@ export default function ChatPanel({
                         </div>
                       </div>
                     )}
+
+                    {msg.replyTo && (
+                      <button
+                        type="button"
+                        className="reply-quote-box"
+                        onClick={() => scrollToMessage(msg.replyTo.id)}
+                      >
+                        <span className="reply-quote-sender">{msg.replyTo.sender}</span>
+                        <span className="reply-quote-text">{msg.replyTo.text}</span>
+                      </button>
+                    )}
+
                     <div className="chat-text">{renderMessageText(msg.text)}</div>
                     {msg.status && (
                       <div className="msg-status-label">
@@ -359,6 +393,27 @@ export default function ChatPanel({
                               {emoji}
                             </button>
                           ))}
+                          <span className="picker-divider" />
+                          <button
+                            type="button"
+                            className="picker-action-btn"
+                            onClick={() => handleStartReply(msg)}
+                          >
+                            Reply
+                          </button>
+                          {isMine && onDeleteMessage && (
+                            <button
+                              type="button"
+                              className="picker-action-btn danger"
+                              onClick={() => {
+                                triggerHaptic(12);
+                                onDeleteMessage(msg.id);
+                                setActiveReactMsgId(null);
+                              }}
+                            >
+                              Delete
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -385,6 +440,23 @@ export default function ChatPanel({
         {othersTyping.length === 1 && `${othersTyping[0]} is typing...`}
         {othersTyping.length > 1 && `${othersTyping.join(', ')} are typing...`}
       </div>
+
+      {replyingTo && (
+        <div className="reply-compose-bar">
+          <div className="reply-compose-meta">
+            <span className="reply-compose-label">Replying to {replyingTo.sender}</span>
+            <span className="reply-compose-snippet">{replyingTo.text}</span>
+          </div>
+          <button
+            type="button"
+            className="reply-cancel-btn"
+            onClick={() => setReplyingTo(null)}
+            aria-label="Cancel reply"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       <form className="chat-form" onSubmit={handleSubmit}>
         <textarea

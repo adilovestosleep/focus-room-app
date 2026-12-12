@@ -81,6 +81,10 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('chat:delete', (payload = {}) => {
+    roomManager.deleteMessage(socket, payload.messageId);
+  });
+
   socket.on('chat:react', (payload = {}) => {
     roomManager.toggleMessageReaction(socket, payload);
   });

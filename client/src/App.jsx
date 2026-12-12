@@ -380,6 +380,10 @@ export default function App() {
       }
     };
 
+    const onChatDeleted = ({ messageId }) => {
+      setMessages((prev) => prev.filter((m) => m.id !== messageId));
+    };
+
     const onReactionUpdate = ({ messageId, reactions }) => {
       setMessages((prev) =>
         prev.map((m) => (m.id === messageId ? { ...m, reactions } : m))
@@ -453,6 +457,7 @@ export default function App() {
     socket.on('room:error', onRoomError);
     socket.on('room:users', onRoomUsers);
     socket.on('chat:message', onChatMessage);
+    socket.on('chat:deleted', onChatDeleted);
     socket.on('chat:reactionUpdate', onReactionUpdate);
     socket.on('room:cheer', onCheer);
     socket.on('room:typing', onTyping);
@@ -466,6 +471,7 @@ export default function App() {
       socket.off('room:error', onRoomError);
       socket.off('room:users', onRoomUsers);
       socket.off('chat:message', onChatMessage);
+      socket.off('chat:deleted', onChatDeleted);
       socket.off('chat:reactionUpdate', onReactionUpdate);
       socket.off('room:cheer', onCheer);
       socket.off('room:typing', onTyping);
@@ -501,7 +507,7 @@ export default function App() {
     });
   };
 
-  const handleSendMessage = (rawText) => {
+  const handleSendMessage = (rawText, replyTo = null) => {
     const clean = String(rawText || '').trim().slice(0, 1000);
     if (!clean) return;
     const clientId = `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -513,6 +519,7 @@ export default function App() {
       senderSocketId: currentUserRef.current?.socketId || socket.id,
       color: currentUserRef.current?.color || '#8B5A2B',
       text: clean,
+      replyTo,
       reactions: {},
       timestamp: Date.now(),
       status: socket.connected ? 'sending' : 'queued',
@@ -520,10 +527,11 @@ export default function App() {
 
     setMessages((prev) => [...prev, optimistic]);
 
+    const payload = replyTo ? { text: clean, clientId, replyTo } : { text: clean, clientId };
     if (socket.connected) {
-      sendWithAck({ text: clean, clientId });
+      sendWithAck(payload);
     } else {
-      pendingQueueRef.current.push({ text: clean, clientId });
+      pendingQueueRef.current.push(payload);
     }
   };
 
@@ -837,6 +845,7 @@ export default function App() {
           currentSocketId={currentUser?.socketId || socket.id}
           currentUsername={currentUser?.username || session?.username}
           onSendMessage={handleSendMessage}
+          onDeleteMessage={(messageId) => socket.emit('chat:delete', { messageId })}
           onToggleReaction={(messageId, emoji) =>
             socket.emit('chat:react', { messageId, emoji })
           }

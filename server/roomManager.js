@@ -319,9 +319,19 @@ class RoomManager {
 
     const rawText = typeof payload === 'string' ? payload : payload?.text;
     const clientId = typeof payload === 'object' && payload?.clientId ? String(payload.clientId) : null;
+    const rawReply = typeof payload === 'object' ? payload?.replyTo : null;
 
     const trimmed = String(rawText || '').trim().slice(0, 1000);
     if (!trimmed) return null;
+
+    let replyTo = null;
+    if (rawReply && rawReply.id && rawReply.text) {
+      replyTo = {
+        id: String(rawReply.id).slice(0, 64),
+        sender: String(rawReply.sender || 'User').trim().slice(0, 24),
+        text: String(rawReply.text).trim().slice(0, 120),
+      };
+    }
 
     room.typingUsers.delete(user.username);
     this.io.to(roomId).emit('room:typing', Array.from(room.typingUsers));
@@ -334,6 +344,7 @@ class RoomManager {
       senderSocketId: user.socketId,
       color: user.color,
       text: trimmed,
+      replyTo,
       reactions: {},
       timestamp: Date.now(),
     };
@@ -345,6 +356,20 @@ class RoomManager {
 
     this.io.to(roomId).emit('chat:message', message);
     return message;
+  }
+
+  deleteMessage(socket, messageId) {
+    const ctx = this.getSocketContext(socket);
+    if (!ctx || !messageId) return;
+    const { roomId, room, user } = ctx;
+
+    const idx = room.messages.findIndex(
+      (m) => m.id === messageId && m.type === 'message' && m.senderSocketId === user.socketId
+    );
+    if (idx === -1) return;
+
+    room.messages.splice(idx, 1);
+    this.io.to(roomId).emit('chat:deleted', { messageId });
   }
 
   toggleMessageReaction(socket, { messageId, emoji } = {}) {
