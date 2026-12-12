@@ -2056,3 +2056,20 @@ input {
   padding: 10px 13px;
   font-family: inherit;
 }
+
+
+/* Prevent iOS text selection on long-press & raise timer higher on phone */
+.chat-bubble,
+.chat-bubble * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@media (max-width: 960px) {
+  .timer-panel {
+    justify-content: flex-start;
+    padding: 28px 18px max(24px, env(safe-area-inset-bottom));
+    gap: 18px;
+  }
+}

@@ -107,61 +107,6 @@ export default function PomodoroTimer({
 
   return (
     <section className={`panel timer-panel ${className}`}>
-      <div className="mode-tabs" role="tablist" aria-label="Timer modes">
-        {Object.entries(MODE_CONFIG).map(([key, item]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={timer.mode === key}
-            className={`mode-tab ${timer.mode === key ? 'active' : ''}`}
-            onClick={() => onSetMode(key)}
-          >
-            <span className="mode-label-full">{item.label}</span>
-            <span className="mode-label-short">{item.short}</span>
-          </button>
-        ))}
-      </div>
-
-      {timer.mode === 'custom' && (
-        <div className="custom-timer-wrap">
-          <form className="custom-timer-bar" onSubmit={handleCustomSubmit}>
-            <label htmlFor="custom-minutes" className="custom-label">
-              Minutes
-            </label>
-            <input
-              id="custom-minutes"
-              type="number"
-              min="1"
-              max="180"
-              className="custom-minutes-input"
-              value={customMinutes}
-              onChange={(e) => setCustomMinutes(e.target.value)}
-            />
-            <button type="submit" className="btn btn-secondary btn-compact">
-              Set
-            </button>
-          </form>
-          <div className="custom-presets">
-            {[15, 45, 50, 90].map((mins) => (
-              <button
-                key={mins}
-                type="button"
-                className={`custom-preset-chip ${
-                  Number(customMinutes) === mins ? 'active' : ''
-                }`}
-                onClick={() => {
-                  setCustomMinutes(String(mins));
-                  onSetCustom(mins);
-                }}
-              >
-                {mins}m
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       <div className={`ring-wrapper ${timer.isRunning ? 'running' : ''}`}>
         <svg className="ring-svg" width="264" height="264" viewBox="0 0 264 264">
           <defs>
@@ -242,6 +187,61 @@ export default function PomodoroTimer({
           Skip
         </button>
       </div>
+
+      <div className="mode-tabs" role="tablist" aria-label="Timer modes">
+        {Object.entries(MODE_CONFIG).map(([key, item]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={timer.mode === key}
+            className={`mode-tab ${timer.mode === key ? 'active' : ''}`}
+            onClick={() => onSetMode(key)}
+          >
+            <span className="mode-label-full">{item.label}</span>
+            <span className="mode-label-short">{item.short}</span>
+          </button>
+        ))}
+      </div>
+
+      {timer.mode === 'custom' && (
+        <div className="custom-timer-wrap">
+          <form className="custom-timer-bar" onSubmit={handleCustomSubmit}>
+            <label htmlFor="custom-minutes" className="custom-label">
+              Minutes
+            </label>
+            <input
+              id="custom-minutes"
+              type="number"
+              min="1"
+              max="180"
+              className="custom-minutes-input"
+              value={customMinutes}
+              onChange={(e) => setCustomMinutes(e.target.value)}
+            />
+            <button type="submit" className="btn btn-secondary btn-compact">
+              Set
+            </button>
+          </form>
+          <div className="custom-presets">
+            {[15, 45, 50, 90].map((mins) => (
+              <button
+                key={mins}
+                type="button"
+                className={`custom-preset-chip ${
+                  Number(customMinutes) === mins ? 'active' : ''
+                }`}
+                onClick={() => {
+                  setCustomMinutes(String(mins));
+                  onSetCustom(mins);
+                }}
+              >
+                {mins}m
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="utility-pills-row">
         <button
