@@ -457,6 +457,8 @@ input {
 }
 
 .room-pill {
+  cursor: pointer;
+  font-family: inherit;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -1510,4 +1512,134 @@ input {
 
 .emoji-choice-btn:hover {
   background: var(--bg-hover);
+}
+
+
+/* Compact Utility Pills & Drawers */
+.mode-label-short {
+  display: none;
+}
+
+.icon-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.utility-pills-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  max-width: 340px;
+}
+
+.utility-pill {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.utility-pill:hover,
+.utility-pill.open {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.utility-pill.active {
+  background: rgba(139, 90, 43, 0.14);
+  border-color: var(--accent-focus);
+  color: var(--text-primary);
+}
+
+.streak-mini {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.drawer-card {
+  width: 100%;
+  max-width: 340px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: popIn 0.18s ease;
+}
+
+.sound-pills-compact {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.drawer-card .mixer-grid {
+  background: var(--bg-surface);
+  padding: 8px 10px;
+}
+
+.timer-footer-compact {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+@media (max-width: 960px) {
+  .pill-label,
+  .copy-btn {
+    display: none;
+  }
+
+  .icon-pill-btn {
+    padding: 5px 8px;
+    font-size: 13px;
+  }
+
+  .room-pill {
+    padding: 5px 10px;
+  }
+
+  .room-code-text {
+    max-width: 120px;
+  }
+
+  .mode-label-full {
+    display: none;
+  }
+
+  .mode-label-short {
+    display: inline;
+  }
+
+  .mode-tab {
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+
+  .ring-wrapper {
+    width: 192px;
+    height: 192px;
+  }
+
+  .timer-panel {
+    justify-content: flex-start;
+    padding-top: 18px;
+    gap: 14px;
+  }
 }

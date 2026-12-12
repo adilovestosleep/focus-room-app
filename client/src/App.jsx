@@ -450,14 +450,23 @@ export default function App() {
         <div className="topbar-left">
           <div className="brand-badge">F</div>
           <span className="topbar-title">FocusRoom</span>
-          <div className="room-pill">
+          <button
+            type="button"
+            className="room-pill"
+            onClick={handleCopyRoom}
+            title="Tap to copy room code"
+          >
             <span className="room-label">Room</span>
-            <strong className="room-code-text">#{activeRoomId || session?.roomId}</strong>
-            {hasPassword && <span className="lock-tag">Locked</span>}
-            <button type="button" className="copy-btn" onClick={handleCopyRoom}>
-              {copied ? 'Copied!' : 'Copy'}
-            </button>
-          </div>
+            <strong className="room-code-text">
+              {copied ? 'Copied!' : `#${activeRoomId || session?.roomId}`}
+            </strong>
+            {hasPassword && (
+              <span className="lock-tag" aria-label="Password protected">
+                🔒
+              </span>
+            )}
+            <span className="copy-btn">{copied ? '✓' : 'Copy'}</span>
+          </button>
         </div>
 
         <div className="topbar-right">
@@ -467,8 +476,10 @@ export default function App() {
               className="icon-pill-btn"
               onClick={handleRequestNotifications}
               title="Enable session end alerts"
+              aria-label="Enable session end alerts"
             >
-              Alerts
+              <span className="pill-icon">🔔</span>
+              <span className="pill-label">Alerts</span>
             </button>
           )}
           <button
@@ -476,8 +487,10 @@ export default function App() {
             className="icon-pill-btn"
             onClick={handleToggleTheme}
             title={theme === 'dark' ? 'Switch to Warm Parchment' : 'Switch to Midnight Espresso'}
+            aria-label="Toggle color theme"
           >
-            {theme === 'dark' ? 'Light' : 'Dark'}
+            <span className="pill-icon">{theme === 'dark' ? '☀️' : '🌙'}</span>
+            <span className="pill-label">{theme === 'dark' ? 'Light' : 'Dark'}</span>
           </button>
           <span className={`status-badge ${isConnected ? '' : 'offline'}`}>
             <span className="status-dot" />

@@ -2,18 +2,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AmbientAudioEngine } from '../utils/ambientAudio';
 
 const MODE_CONFIG = {
-  focus: { label: 'Focus', color: '#8B5A2B', glow: 'rgba(139, 90, 43, 0.28)' },
-  shortBreak: { label: 'Short Break', color: '#6B7F5E', glow: 'rgba(107, 127, 94, 0.28)' },
-  longBreak: { label: 'Long Break', color: '#B4694E', glow: 'rgba(180, 105, 78, 0.28)' },
-  custom: { label: 'Custom', color: '#5C3D2E', glow: 'rgba(92, 61, 46, 0.28)' },
+  focus: { label: 'Focus', short: 'Focus', color: '#8B5A2B', glow: 'rgba(139, 90, 43, 0.28)' },
+  shortBreak: { label: 'Short Break', short: 'Short', color: '#6B7F5E', glow: 'rgba(107, 127, 94, 0.28)' },
+  longBreak: { label: 'Long Break', short: 'Long', color: '#B4694E', glow: 'rgba(180, 105, 78, 0.28)' },
+  custom: { label: 'Custom', short: 'Custom', color: '#5C3D2E', glow: 'rgba(92, 61, 46, 0.28)' },
 };
 
 const SOUND_PRESETS = [
   { id: 'off', label: 'Off', levels: { rain: 0, thunder: 0, brown: 0, fire: 0 } },
   { id: 'rain', label: 'Rain', levels: { rain: 0.6, thunder: 0, brown: 0.12, fire: 0 } },
-  { id: 'storm', label: 'Thunderstorm', levels: { rain: 0.72, thunder: 0.65, brown: 0.15, fire: 0 } },
-  { id: 'fire', label: 'Cozy Fire', levels: { rain: 0.2, thunder: 0, brown: 0.1, fire: 0.65 } },
-  { id: 'brown', label: 'Brown Noise', levels: { rain: 0, thunder: 0, brown: 0.65, fire: 0 } },
+  { id: 'storm', label: 'Storm', levels: { rain: 0.72, thunder: 0.65, brown: 0.15, fire: 0 } },
+  { id: 'fire', label: 'Fire', levels: { rain: 0.2, thunder: 0, brown: 0.1, fire: 0.65 } },
+  { id: 'brown', label: 'Brown', levels: { rain: 0, thunder: 0, brown: 0.65, fire: 0 } },
 ];
 
 const MIXER_TRACKS = [
@@ -45,7 +45,7 @@ export default function PomodoroTimer({
   const [customMinutes, setCustomMinutes] = useState('45');
   const [levels, setLevels] = useState({ rain: 0, thunder: 0, brown: 0, fire: 0 });
   const [activePreset, setActivePreset] = useState('off');
-  const [showMixer, setShowMixer] = useState(false);
+  const [openDrawer, setOpenDrawer] = useState(null); // 'sound' | 'daily' | null
   const engineRef = useRef(null);
 
   useEffect(() => {
@@ -98,6 +98,11 @@ export default function PomodoroTimer({
     Math.round(((dailyStats?.sessions || 0) / Math.max(1, dailyStats?.dailyGoal || 4)) * 100)
   );
 
+  const activePresetLabel =
+    activePreset === 'custom'
+      ? 'Custom Mix'
+      : SOUND_PRESETS.find((p) => p.id === activePreset)?.label || 'Off';
+
   return (
     <section className={`panel timer-panel ${className}`}>
       <div className="mode-tabs" role="tablist" aria-label="Timer modes">
@@ -110,7 +115,8 @@ export default function PomodoroTimer({
             className={`mode-tab ${timer.mode === key ? 'active' : ''}`}
             onClick={() => onSetMode(key)}
           >
-            {item.label}
+            <span className="mode-label-full">{item.label}</span>
+            <span className="mode-label-short">{item.short}</span>
           </button>
         ))}
       </div>
@@ -203,28 +209,45 @@ export default function PomodoroTimer({
         </button>
       </div>
 
-      <div className="sound-bar" aria-label="Ambient study soundscape mixer">
-        <div className="sound-pills">
-          {SOUND_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              className={`sound-pill ${activePreset === preset.id ? 'active' : ''}`}
-              onClick={() => handleSelectPreset(preset)}
-            >
-              {preset.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            className={`sound-pill ${showMixer ? 'active' : ''}`}
-            onClick={() => setShowMixer((prev) => !prev)}
-          >
-            Mix
-          </button>
-        </div>
+      <div className="utility-pills-row">
+        <button
+          type="button"
+          className={`utility-pill ${activePreset !== 'off' ? 'active' : ''} ${
+            openDrawer === 'sound' ? 'open' : ''
+          }`}
+          onClick={() => setOpenDrawer((prev) => (prev === 'sound' ? null : 'sound'))}
+        >
+          <span>🎧</span>
+          <span>Sound: {activePresetLabel}</span>
+        </button>
 
-        {showMixer && (
+        <button
+          type="button"
+          className={`utility-pill ${openDrawer === 'daily' ? 'open' : ''}`}
+          onClick={() => setOpenDrawer((prev) => (prev === 'daily' ? null : 'daily'))}
+        >
+          <span>
+            Today: <strong>{dailyStats?.sessions || 0}/{dailyStats?.dailyGoal || 4}</strong>
+          </span>
+          {dailyStats?.streak > 0 && <span className="streak-mini">🔥{dailyStats.streak}</span>}
+        </button>
+      </div>
+
+      {openDrawer === 'sound' && (
+        <div className="drawer-card" aria-label="Soundscape controls">
+          <div className="sound-pills-compact">
+            {SOUND_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className={`sound-pill ${activePreset === preset.id ? 'active' : ''}`}
+                onClick={() => handleSelectPreset(preset)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
           <div className="mixer-grid">
             {MIXER_TRACKS.map((track) => (
               <div key={track.key} className="mixer-row">
@@ -243,47 +266,46 @@ export default function PomodoroTimer({
               </div>
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      <div className="daily-tracker-card">
-        <div className="daily-tracker-top">
-          <span>
-            Today: <strong>{dailyStats?.sessions || 0}/{dailyStats?.dailyGoal || 4}</strong> sessions
-            {dailyStats?.minutes > 0 ? ` • ${dailyStats.minutes}m` : ''}
-          </span>
-          <div className="daily-goal-controls">
-            {dailyStats?.streak > 0 && (
-              <span className="streak-badge">🔥 {dailyStats.streak}d</span>
-            )}
-            <button
-              type="button"
-              className="goal-step-btn"
-              onClick={() => onAdjustDailyGoal(-1)}
-              title="Decrease daily goal"
-            >
-              −
-            </button>
-            <button
-              type="button"
-              className="goal-step-btn"
-              onClick={() => onAdjustDailyGoal(1)}
-              title="Increase daily goal"
-            >
-              +
-            </button>
+      {openDrawer === 'daily' && (
+        <div className="drawer-card">
+          <div className="daily-tracker-top">
+            <span>
+              <strong>{dailyStats?.sessions || 0}/{dailyStats?.dailyGoal || 4}</strong> sessions
+              {dailyStats?.minutes > 0 ? ` • ${dailyStats.minutes}m today` : ''}
+            </span>
+            <div className="daily-goal-controls">
+              {dailyStats?.streak > 0 && (
+                <span className="streak-badge">🔥 {dailyStats.streak}d streak</span>
+              )}
+              <button
+                type="button"
+                className="goal-step-btn"
+                onClick={() => onAdjustDailyGoal(-1)}
+                title="Decrease daily goal"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                className="goal-step-btn"
+                onClick={() => onAdjustDailyGoal(1)}
+                title="Increase daily goal"
+              >
+                +
+              </button>
+            </div>
+          </div>
+          <div className="daily-progress-track">
+            <div className="daily-progress-fill" style={{ width: `${dailyPct}%` }} />
           </div>
         </div>
-        <div className="daily-progress-track">
-          <div className="daily-progress-fill" style={{ width: `${dailyPct}%` }} />
-        </div>
-      </div>
+      )}
 
-      <div className="timer-footer">
-        <span className="session-pill">
-          Room sessions: <strong>{timer.completedSessions}</strong>
-        </span>
-        <span className="updated-by">Synced • Last updated by {timer.updatedBy}</span>
+      <div className="timer-footer-compact">
+        Room sessions: <strong>{timer.completedSessions}</strong> • Synced by {timer.updatedBy}
       </div>
     </section>
   );
