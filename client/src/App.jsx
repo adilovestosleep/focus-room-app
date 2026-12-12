@@ -51,6 +51,7 @@ function readDailyStats() {
           minutes: Number(parsed.minutes) || 0,
           dailyGoal: Number(parsed.dailyGoal) || 4,
           streak: Number(parsed.streak) || 0,
+          forest: Array.isArray(parsed.forest) ? parsed.forest.slice(-24) : [],
           lastActiveDate: parsed.lastActiveDate || null,
         };
       }
@@ -65,6 +66,7 @@ function readDailyStats() {
         minutes: 0,
         dailyGoal: Number(parsed.dailyGoal) || 4,
         streak: preservedStreak,
+        forest: [],
         lastActiveDate: parsed.lastActiveDate || null,
       };
     }
@@ -77,6 +79,7 @@ function readDailyStats() {
     minutes: 0,
     dailyGoal: 4,
     streak: 0,
+    forest: [],
     lastActiveDate: null,
   };
 }
@@ -207,6 +210,35 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    let wakeLock = null;
+    const acquireLock = async () => {
+      if (!timer.isRunning || document.visibilityState !== 'visible') return;
+      if ('wakeLock' in navigator) {
+        try {
+          wakeLock = await navigator.wakeLock.request('screen');
+        } catch {
+          // Wake lock not permitted or unsupported
+        }
+      }
+    };
+
+    acquireLock();
+    const onVis = () => {
+      if (document.visibilityState === 'visible' && timer.isRunning) {
+        acquireLock();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      if (wakeLock) {
+        wakeLock.release().catch(() => {});
+      }
+    };
+  }, [timer.isRunning]);
+
+  useEffect(() => {
     if (session && !socket.connected) {
       socket.connect();
     }
@@ -323,6 +355,7 @@ export default function App() {
             minutes: baseMins + mins,
             dailyGoal: prev.dailyGoal || 4,
             streak: nextStreak,
+            forest: [...(prev.date === today && Array.isArray(prev.forest) ? prev.forest : []), 'bloomed'].slice(-24),
             lastActiveDate: today,
           };
           saveDailyStats(updated);
@@ -369,6 +402,20 @@ export default function App() {
       socket.off('timer:completed', onTimerCompleted);
     };
   }, []);
+
+  const recordTreeOutcome = (outcome) => {
+    setDailyStats((prev) => {
+      const today = getLocalDateKey();
+      const baseForest = prev.date === today && Array.isArray(prev.forest) ? prev.forest : [];
+      const updated = {
+        ...prev,
+        date: today,
+        forest: [...baseForest, outcome].slice(-24),
+      };
+      saveDailyStats(updated);
+      return updated;
+    });
+  };
 
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -435,8 +482,9 @@ export default function App() {
   const handleCopyRoom = async () => {
     const code = activeRoomId || session?.roomId;
     if (!code) return;
+    const inviteUrl = `${window.location.origin}/?room=${encodeURIComponent(code)}`;
     try {
-      await navigator.clipboard.writeText(code);
+      await navigator.clipboard.writeText(inviteUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -579,6 +627,7 @@ export default function App() {
             const isFocus = timer.mode === 'focus' || timer.mode === 'custom';
             if (isFocus && (timer.isRunning || timer.remainingSeconds < timer.durationSeconds)) {
               setTreeStatus('dead');
+              if (treeStatus !== 'dead') recordTreeOutcome('dead');
             }
             setTimer((prev) => ({
               ...prev,
@@ -592,6 +641,7 @@ export default function App() {
             const isFocus = timer.mode === 'focus' || timer.mode === 'custom';
             if (isFocus && (timer.isRunning || timer.remainingSeconds < timer.durationSeconds)) {
               setTreeStatus('dead');
+              if (treeStatus !== 'dead') recordTreeOutcome('dead');
             } else {
               setTreeStatus('growing');
             }
@@ -624,6 +674,7 @@ export default function App() {
             const isFocus = timer.mode === 'focus' || timer.mode === 'custom';
             if (isFocus && (timer.isRunning || timer.remainingSeconds < timer.durationSeconds)) {
               setTreeStatus('dead');
+              if (treeStatus !== 'dead') recordTreeOutcome('dead');
             }
             socket.emit('timer:skip');
           }}

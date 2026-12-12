@@ -1904,3 +1904,62 @@ input {
     font-size: 13px;
   }
 }
+
+
+/* Custom Presets & Personal Focus Garden */
+.custom-timer-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  animation: panelReveal 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.custom-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.custom-preset-chip {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.custom-preset-chip:hover,
+.custom-preset-chip.active {
+  background: var(--bg-hover);
+  border-color: var(--accent-focus);
+  color: var(--text-primary);
+}
+
+.forest-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.forest-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.forest-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.2;
+}

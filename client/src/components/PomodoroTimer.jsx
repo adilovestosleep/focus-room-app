@@ -124,23 +124,42 @@ export default function PomodoroTimer({
       </div>
 
       {timer.mode === 'custom' && (
-        <form className="custom-timer-bar" onSubmit={handleCustomSubmit}>
-          <label htmlFor="custom-minutes" className="custom-label">
-            Minutes
-          </label>
-          <input
-            id="custom-minutes"
-            type="number"
-            min="1"
-            max="180"
-            className="custom-minutes-input"
-            value={customMinutes}
-            onChange={(e) => setCustomMinutes(e.target.value)}
-          />
-          <button type="submit" className="btn btn-secondary btn-compact">
-            Set Timer
-          </button>
-        </form>
+        <div className="custom-timer-wrap">
+          <form className="custom-timer-bar" onSubmit={handleCustomSubmit}>
+            <label htmlFor="custom-minutes" className="custom-label">
+              Minutes
+            </label>
+            <input
+              id="custom-minutes"
+              type="number"
+              min="1"
+              max="180"
+              className="custom-minutes-input"
+              value={customMinutes}
+              onChange={(e) => setCustomMinutes(e.target.value)}
+            />
+            <button type="submit" className="btn btn-secondary btn-compact">
+              Set
+            </button>
+          </form>
+          <div className="custom-presets">
+            {[15, 45, 50, 90].map((mins) => (
+              <button
+                key={mins}
+                type="button"
+                className={`custom-preset-chip ${
+                  Number(customMinutes) === mins ? 'active' : ''
+                }`}
+                onClick={() => {
+                  setCustomMinutes(String(mins));
+                  onSetCustom(mins);
+                }}
+              >
+                {mins}m
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       <div className={`ring-wrapper ${timer.isRunning ? 'running' : ''}`}>
@@ -316,6 +335,21 @@ export default function PomodoroTimer({
           <div className="daily-progress-track">
             <div className="daily-progress-fill" style={{ width: `${dailyPct}%` }} />
           </div>
+          {Array.isArray(dailyStats?.forest) && dailyStats.forest.length > 0 && (
+            <div className="forest-row" aria-label="Today's Focus Garden">
+              <span className="forest-label">Garden:</span>
+              <div className="forest-icons">
+                {dailyStats.forest.map((item, idx) => (
+                  <span
+                    key={idx}
+                    title={item === 'bloomed' ? 'Tree grown' : 'Tree withered'}
+                  >
+                    {item === 'bloomed' ? '🌳' : '🥀'}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

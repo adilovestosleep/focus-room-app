@@ -12,7 +12,14 @@ function generateRoomCode() {
 
 export default function JoinScreen({ onJoin, joinError, isJoining }) {
   const [username, setUsername] = useState('');
-  const [roomId, setRoomId] = useState('study-lounge');
+  const [roomId, setRoomId] = useState(() => {
+    try {
+      const param = new URLSearchParams(window.location.search).get('room');
+      return param ? param.trim().slice(0, 32) : 'study-lounge';
+    } catch {
+      return 'study-lounge';
+    }
+  });
   const [password, setPassword] = useState('');
   const [activeRooms, setActiveRooms] = useState([]);
 
