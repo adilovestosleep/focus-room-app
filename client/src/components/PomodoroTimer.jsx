@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const MODE_CONFIG = {
   focus: { label: 'Focus', color: '#8B5A2B', glow: 'rgba(139, 90, 43, 0.28)' },
@@ -25,12 +25,83 @@ export default function PomodoroTimer({
   className = '',
 }) {
   const [customMinutes, setCustomMinutes] = useState('45');
+  const [rainOn, setRainOn] = useState(false);
+  const audioRef = useRef(null);
 
   useEffect(() => {
     if (timer.mode === 'custom' && timer.durationSeconds > 0) {
       setCustomMinutes(String(Math.round(timer.durationSeconds / 60)));
     }
   }, [timer.mode, timer.durationSeconds]);
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        try {
+          audioRef.current.source.stop();
+          audioRef.current.ctx.close();
+        } catch {
+          // Ignore cleanup errors
+        }
+        audioRef.current = null;
+      }
+    };
+  }, []);
+
+  const toggleAmbientRain = () => {
+    if (rainOn) {
+      if (audioRef.current) {
+        try {
+          audioRef.current.source.stop();
+          audioRef.current.ctx.close();
+        } catch {
+          // Ignore
+        }
+        audioRef.current = null;
+      }
+      setRainOn(false);
+      return;
+    }
+
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const bufferSize = ctx.sampleRate * 2;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const output = buffer.getChannelData(0);
+
+      // Soft brown noise for warm rain-like study ambience
+      let lastOut = 0;
+      for (let i = 0; i < bufferSize; i += 1) {
+        const white = Math.random() * 2 - 1;
+        output[i] = (lastOut + 0.02 * white) / 1.02;
+        lastOut = output[i];
+        output[i] *= 2.5;
+      }
+
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 520;
+
+      const gain = ctx.createGain();
+      gain.gain.value = 0.22;
+
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      source.start();
+
+      audioRef.current = { ctx, source };
+      setRainOn(true);
+    } catch {
+      // Browser blocked audio
+    }
+  };
 
   const config = MODE_CONFIG[timer.mode] || MODE_CONFIG.focus;
   const radius = 114;
@@ -154,9 +225,18 @@ export default function PomodoroTimer({
       </div>
 
       <div className="timer-footer">
-        <span className="session-pill">
-          Sessions completed: <strong>{timer.completedSessions}</strong>
-        </span>
+        <div className="timer-footer-pills">
+          <span className="session-pill">
+            Sessions: <strong>{timer.completedSessions}</strong>
+          </span>
+          <button
+            type="button"
+            className={`sound-pill ${rainOn ? 'active' : ''}`}
+            onClick={toggleAmbientRain}
+          >
+            {rainOn ? 'Rain Sound: On' : 'Rain Sound: Off'}
+          </button>
+        </div>
         <span className="updated-by">Synced • Last updated by {timer.updatedBy}</span>
       </div>
     </section>

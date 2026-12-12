@@ -100,14 +100,12 @@ export default function App() {
   const sessionRef = useRef(session);
   sessionRef.current = session;
 
-  // Auto-rejoin saved session if iOS/mobile reloaded the suspended tab
   useEffect(() => {
     if (session && !socket.connected) {
       socket.connect();
     }
   }, []);
 
-  // Reconnect immediately when returning from background/minimized app
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible' && sessionRef.current) {
@@ -326,6 +324,7 @@ export default function App() {
         <OnlineUsers
           users={users}
           currentSocketId={currentUser?.socketId || socket.id}
+          onSetGoal={(payload) => socket.emit('user:setGoal', payload)}
           className={mobileTab !== 'users' ? 'mobile-hidden' : ''}
         />
 

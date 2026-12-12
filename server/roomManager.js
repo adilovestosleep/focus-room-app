@@ -159,6 +159,9 @@ class RoomManager {
       socketId: socket.id,
       username,
       color: pickAvatarColor(username),
+      goal: '',
+      goalDone: false,
+      focusMinutes: 0,
       joinedAt: Date.now(),
     };
 
@@ -210,6 +213,21 @@ class RoomManager {
     }
 
     return { roomId, user };
+  }
+
+  setUserGoal(socket, { goal, goalDone } = {}) {
+    const ctx = this.getSocketContext(socket);
+    if (!ctx) return;
+    const { roomId, room, user } = ctx;
+
+    if (typeof goal === 'string') {
+      user.goal = goal.trim().slice(0, 80);
+    }
+    if (typeof goalDone === 'boolean') {
+      user.goalDone = goalDone;
+    }
+
+    this.io.to(roomId).emit('room:users', this.serializeUsers(room));
   }
 
   sendMessage(socket, text) {
@@ -351,6 +369,15 @@ class RoomManager {
 
   handlePhaseComplete(roomId, room) {
     const completedMode = room.timer.mode;
+    const earnedMinutes = Math.max(1, Math.round(room.timer.durationSeconds / 60));
+
+    if (completedMode === 'focus' || completedMode === 'custom') {
+      for (const user of room.users.values()) {
+        user.focusMinutes += earnedMinutes;
+      }
+      this.io.to(roomId).emit('room:users', this.serializeUsers(room));
+    }
+
     this.advancePhase(roomId, room, 'Timer');
     const label =
       completedMode === 'focus' || completedMode === 'custom'

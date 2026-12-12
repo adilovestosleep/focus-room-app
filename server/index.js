@@ -54,6 +54,10 @@ io.on('connection', (socket) => {
     roomManager.leaveRoom(socket);
   });
 
+  socket.on('user:setGoal', (payload = {}) => {
+    roomManager.setUserGoal(socket, payload);
+  });
+
   socket.on('chat:send', (payload = {}) => {
     roomManager.sendMessage(socket, payload.text);
   });
