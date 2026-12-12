@@ -3,6 +3,16 @@ import React, { useEffect, useRef, useState } from 'react';
 const QUICK_EMOJIS = ['👏', '🔥', '☕', '❤️'];
 const URL_SPLIT_REGEX = /(https?:\/\/[^\s]+)/g;
 
+function triggerHaptic(duration = 12) {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(duration);
+    } catch {
+      // Ignore if blocked by browser
+    }
+  }
+}
+
 function formatClock(timestamp) {
   return new Date(timestamp).toLocaleTimeString([], {
     hour: '2-digit',
@@ -91,13 +101,7 @@ export default function ChatPanel({
     cancelLongPress();
     pointerStartRef.current = { x: e.clientX, y: e.clientY };
     longPressTimerRef.current = setTimeout(() => {
-      if (navigator.vibrate) {
-        try {
-          navigator.vibrate(12);
-        } catch {
-          // Ignore
-        }
-      }
+      triggerHaptic(14);
       setActiveReactMsgId((prev) => (prev === msg.id ? null : msg.id));
     }, 420);
   };
@@ -276,7 +280,10 @@ export default function ChatPanel({
                             key={emoji}
                             type="button"
                             className={`reaction-pill ${reactedByMe ? 'active' : ''}`}
-                            onClick={() => onToggleReaction(msg.id, emoji)}
+                            onClick={() => {
+                              triggerHaptic(10);
+                              onToggleReaction(msg.id, emoji);
+                            }}
                             title={usersList.join(', ')}
                           >
                             <span>{emoji}</span>
@@ -293,6 +300,7 @@ export default function ChatPanel({
                               type="button"
                               className="emoji-choice-btn"
                               onClick={() => {
+                                triggerHaptic(10);
                                 onToggleReaction(msg.id, emoji);
                                 setActiveReactMsgId(null);
                               }}
