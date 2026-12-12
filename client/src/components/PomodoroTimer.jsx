@@ -8,11 +8,19 @@ const MODE_CONFIG = {
   custom: { label: 'Custom', color: '#5C3D2E', glow: 'rgba(92, 61, 46, 0.28)' },
 };
 
-const SOUND_OPTIONS = [
-  { id: 'off', label: 'Off' },
-  { id: 'rain', label: 'Rain' },
-  { id: 'thunder', label: 'Thunder' },
-  { id: 'brown', label: 'Brown Noise' },
+const SOUND_PRESETS = [
+  { id: 'off', label: 'Off', levels: { rain: 0, thunder: 0, brown: 0, fire: 0 } },
+  { id: 'rain', label: 'Rain', levels: { rain: 0.6, thunder: 0, brown: 0.12, fire: 0 } },
+  { id: 'storm', label: 'Thunderstorm', levels: { rain: 0.72, thunder: 0.65, brown: 0.15, fire: 0 } },
+  { id: 'fire', label: 'Cozy Fire', levels: { rain: 0.2, thunder: 0, brown: 0.1, fire: 0.65 } },
+  { id: 'brown', label: 'Brown Noise', levels: { rain: 0, thunder: 0, brown: 0.65, fire: 0 } },
+];
+
+const MIXER_TRACKS = [
+  { key: 'rain', label: 'Rain' },
+  { key: 'thunder', label: 'Thunder' },
+  { key: 'brown', label: 'Brown' },
+  { key: 'fire', label: 'Fire' },
 ];
 
 function formatTime(totalSeconds) {
@@ -24,6 +32,8 @@ function formatTime(totalSeconds) {
 
 export default function PomodoroTimer({
   timer,
+  dailyStats,
+  onAdjustDailyGoal,
   onStart,
   onPause,
   onReset,
@@ -33,8 +43,9 @@ export default function PomodoroTimer({
   className = '',
 }) {
   const [customMinutes, setCustomMinutes] = useState('45');
-  const [soundMode, setSoundMode] = useState('off');
-  const [volume, setVolume] = useState(0.55);
+  const [levels, setLevels] = useState({ rain: 0, thunder: 0, brown: 0, fire: 0 });
+  const [activePreset, setActivePreset] = useState('off');
+  const [showMixer, setShowMixer] = useState(false);
   const engineRef = useRef(null);
 
   useEffect(() => {
@@ -50,15 +61,20 @@ export default function PomodoroTimer({
     };
   }, []);
 
-  const handleSelectSound = (nextMode) => {
-    setSoundMode(nextMode);
-    engineRef.current?.start(nextMode, volume);
+  const applyLevels = (nextLevels, presetId = 'custom') => {
+    setLevels(nextLevels);
+    setActivePreset(presetId);
+    engineRef.current?.setLevels(nextLevels);
   };
 
-  const handleVolumeChange = (e) => {
-    const nextVol = Number(e.target.value);
-    setVolume(nextVol);
-    engineRef.current?.setVolume(nextVol);
+  const handleSelectPreset = (preset) => {
+    applyLevels({ ...preset.levels }, preset.id);
+  };
+
+  const handleTrackChange = (key, value) => {
+    const next = { ...levels, [key]: Number(value) };
+    const anyOn = Object.values(next).some((v) => v > 0.01);
+    applyLevels(next, anyOn ? 'custom' : 'off');
   };
 
   const config = MODE_CONFIG[timer.mode] || MODE_CONFIG.focus;
@@ -76,6 +92,11 @@ export default function PomodoroTimer({
     if (!Number.isFinite(mins) || mins < 1) return;
     onSetCustom(Math.min(180, Math.round(mins)));
   };
+
+  const dailyPct = Math.min(
+    100,
+    Math.round(((dailyStats?.sessions || 0) / Math.max(1, dailyStats?.dailyGoal || 4)) * 100)
+  );
 
   return (
     <section className={`panel timer-panel ${className}`}>
@@ -182,40 +203,85 @@ export default function PomodoroTimer({
         </button>
       </div>
 
-      <div className="sound-bar" aria-label="Ambient study sounds">
+      <div className="sound-bar" aria-label="Ambient study soundscape mixer">
         <div className="sound-pills">
-          {SOUND_OPTIONS.map((opt) => (
+          {SOUND_PRESETS.map((preset) => (
             <button
-              key={opt.id}
+              key={preset.id}
               type="button"
-              className={`sound-pill ${soundMode === opt.id ? 'active' : ''}`}
-              onClick={() => handleSelectSound(opt.id)}
+              className={`sound-pill ${activePreset === preset.id ? 'active' : ''}`}
+              onClick={() => handleSelectPreset(preset)}
             >
-              {opt.label}
+              {preset.label}
             </button>
           ))}
+          <button
+            type="button"
+            className={`sound-pill ${showMixer ? 'active' : ''}`}
+            onClick={() => setShowMixer((prev) => !prev)}
+          >
+            Mix
+          </button>
         </div>
 
-        {soundMode !== 'off' && (
-          <div className="volume-row">
-            <span className="volume-label">Vol</span>
-            <input
-              type="range"
-              min="0.1"
-              max="1"
-              step="0.05"
-              value={volume}
-              onChange={handleVolumeChange}
-              className="volume-slider"
-              aria-label="Ambient sound volume"
-            />
+        {showMixer && (
+          <div className="mixer-grid">
+            {MIXER_TRACKS.map((track) => (
+              <div key={track.key} className="mixer-row">
+                <span className="mixer-label">{track.label}</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={levels[track.key]}
+                  onChange={(e) => handleTrackChange(track.key, e.target.value)}
+                  className="volume-slider"
+                  aria-label={`${track.label} volume`}
+                />
+                <span className="mixer-pct">{Math.round(levels[track.key] * 100)}%</span>
+              </div>
+            ))}
           </div>
         )}
       </div>
 
+      <div className="daily-tracker-card">
+        <div className="daily-tracker-top">
+          <span>
+            Today: <strong>{dailyStats?.sessions || 0}/{dailyStats?.dailyGoal || 4}</strong> sessions
+            {dailyStats?.minutes > 0 ? ` • ${dailyStats.minutes}m` : ''}
+          </span>
+          <div className="daily-goal-controls">
+            {dailyStats?.streak > 0 && (
+              <span className="streak-badge">🔥 {dailyStats.streak}d</span>
+            )}
+            <button
+              type="button"
+              className="goal-step-btn"
+              onClick={() => onAdjustDailyGoal(-1)}
+              title="Decrease daily goal"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className="goal-step-btn"
+              onClick={() => onAdjustDailyGoal(1)}
+              title="Increase daily goal"
+            >
+              +
+            </button>
+          </div>
+        </div>
+        <div className="daily-progress-track">
+          <div className="daily-progress-fill" style={{ width: `${dailyPct}%` }} />
+        </div>
+      </div>
+
       <div className="timer-footer">
         <span className="session-pill">
-          Sessions completed: <strong>{timer.completedSessions}</strong>
+          Room sessions: <strong>{timer.completedSessions}</strong>
         </span>
         <span className="updated-by">Synced • Last updated by {timer.updatedBy}</span>
       </div>

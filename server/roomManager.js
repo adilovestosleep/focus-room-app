@@ -18,7 +18,9 @@ const AVATAR_COLORS = [
   '#5C3D2E',
 ];
 
+const ALLOWED_REACTIONS = new Set(['👏', '🔥', '☕', '❤️']);
 const MAX_MESSAGES_PER_ROOM = 1000;
+const MAX_TASKS_PER_USER = 5;
 
 function hashPassword(rawPassword) {
   const clean = String(rawPassword || '').trim();
@@ -161,6 +163,7 @@ class RoomManager {
       color: pickAvatarColor(username),
       goal: '',
       goalDone: false,
+      tasks: [],
       focusMinutes: 0,
       joinedAt: Date.now(),
     };
@@ -230,6 +233,64 @@ class RoomManager {
     this.io.to(roomId).emit('room:users', this.serializeUsers(room));
   }
 
+  addUserTask(socket, text) {
+    const ctx = this.getSocketContext(socket);
+    if (!ctx) return;
+    const { roomId, room, user } = ctx;
+
+    const clean = String(text || '').trim().slice(0, 60);
+    if (!clean || user.tasks.length >= MAX_TASKS_PER_USER) return;
+
+    user.tasks.push({
+      id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      text: clean,
+      done: false,
+    });
+
+    this.io.to(roomId).emit('room:users', this.serializeUsers(room));
+  }
+
+  toggleUserTask(socket, taskId) {
+    const ctx = this.getSocketContext(socket);
+    if (!ctx) return;
+    const { roomId, room, user } = ctx;
+
+    const task = user.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    task.done = !task.done;
+
+    this.io.to(roomId).emit('room:users', this.serializeUsers(room));
+  }
+
+  deleteUserTask(socket, taskId) {
+    const ctx = this.getSocketContext(socket);
+    if (!ctx) return;
+    const { roomId, room, user } = ctx;
+
+    user.tasks = user.tasks.filter((t) => t.id !== taskId);
+    this.io.to(roomId).emit('room:users', this.serializeUsers(room));
+  }
+
+  cheerUser(socket, targetSocketId) {
+    const ctx = this.getSocketContext(socket);
+    if (!ctx) return;
+    const { roomId, room, user } = ctx;
+
+    const target = room.users.get(targetSocketId);
+    if (!target || target.socketId === user.socketId) return;
+
+    const cheerMsg = this.addSystemMessage(
+      room,
+      `✨ ${user.username} cheered ${target.username} on!`
+    );
+    this.io.to(roomId).emit('chat:message', cheerMsg);
+    this.io.to(roomId).emit('room:cheer', {
+      fromUsername: user.username,
+      toUsername: target.username,
+      toSocketId: target.socketId,
+    });
+  }
+
   sendMessage(socket, text) {
     const roomId = this.socketToRoom.get(socket.id);
     if (!roomId) return null;
@@ -251,6 +312,7 @@ class RoomManager {
       senderSocketId: user.socketId,
       color: user.color,
       text: trimmed,
+      reactions: {},
       timestamp: Date.now(),
     };
 
@@ -261,6 +323,36 @@ class RoomManager {
 
     this.io.to(roomId).emit('chat:message', message);
     return message;
+  }
+
+  toggleMessageReaction(socket, { messageId, emoji } = {}) {
+    const ctx = this.getSocketContext(socket);
+    if (!ctx) return;
+    const { roomId, room, user } = ctx;
+
+    if (!ALLOWED_REACTIONS.has(emoji)) return;
+    const msg = room.messages.find((m) => m.id === messageId && m.type === 'message');
+    if (!msg) return;
+
+    if (!msg.reactions) msg.reactions = {};
+    const currentList = Array.isArray(msg.reactions[emoji]) ? msg.reactions[emoji] : [];
+    const exists = currentList.includes(user.username);
+
+    if (exists) {
+      const next = currentList.filter((name) => name !== user.username);
+      if (next.length === 0) {
+        delete msg.reactions[emoji];
+      } else {
+        msg.reactions[emoji] = next;
+      }
+    } else {
+      msg.reactions[emoji] = [...currentList, user.username];
+    }
+
+    this.io.to(roomId).emit('chat:reactionUpdate', {
+      messageId: msg.id,
+      reactions: msg.reactions,
+    });
   }
 
   setTyping(socket, isTyping) {
@@ -385,7 +477,7 @@ class RoomManager {
         : 'Break finished! Ready for the next focus session.';
     const sysMsg = this.addSystemMessage(room, label);
     this.io.to(roomId).emit('chat:message', sysMsg);
-    this.io.to(roomId).emit('timer:completed', { completedMode });
+    this.io.to(roomId).emit('timer:completed', { completedMode, earnedMinutes });
   }
 
   advancePhase(roomId, room, updatedBy) {

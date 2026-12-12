@@ -6,6 +6,8 @@ import PomodoroTimer from './components/PomodoroTimer';
 import ChatPanel from './components/ChatPanel';
 
 const SESSION_STORAGE_KEY = 'focusroom_session';
+const THEME_STORAGE_KEY = 'focusroom_theme';
+const DAILY_STATS_KEY = 'focusroom_daily_stats';
 
 const INITIAL_TIMER = {
   mode: 'focus',
@@ -15,6 +17,70 @@ const INITIAL_TIMER = {
   completedSessions: 0,
   updatedBy: 'System',
 };
+
+function getLocalDateKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getYesterdayKey() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return getLocalDateKey(d);
+}
+
+function readDailyStats() {
+  const today = getLocalDateKey();
+  try {
+    const raw = localStorage.getItem(DAILY_STATS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed.date === today) {
+        return {
+          date: today,
+          sessions: Number(parsed.sessions) || 0,
+          minutes: Number(parsed.minutes) || 0,
+          dailyGoal: Number(parsed.dailyGoal) || 4,
+          streak: Number(parsed.streak) || 0,
+          lastActiveDate: parsed.lastActiveDate || null,
+        };
+      }
+      const yesterday = getYesterdayKey();
+      const preservedStreak =
+        parsed.lastActiveDate === yesterday || parsed.lastActiveDate === today
+          ? Number(parsed.streak) || 0
+          : 0;
+      return {
+        date: today,
+        sessions: 0,
+        minutes: 0,
+        dailyGoal: Number(parsed.dailyGoal) || 4,
+        streak: preservedStreak,
+        lastActiveDate: parsed.lastActiveDate || null,
+      };
+    }
+  } catch {
+    // Ignore invalid storage
+  }
+  return {
+    date: today,
+    sessions: 0,
+    minutes: 0,
+    dailyGoal: 4,
+    streak: 0,
+    lastActiveDate: null,
+  };
+}
+
+function saveDailyStats(stats) {
+  try {
+    localStorage.setItem(DAILY_STATS_KEY, JSON.stringify(stats));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function readSavedSession() {
   try {
@@ -46,6 +112,16 @@ function clearSavedSession() {
   }
 }
 
+function readSavedTheme() {
+  try {
+    const t = localStorage.getItem(THEME_STORAGE_KEY);
+    if (t === 'dark' || t === 'light') return t;
+  } catch {
+    // Ignore
+  }
+  return 'light';
+}
+
 function formatMiniTime(totalSeconds) {
   const safe = Math.max(0, totalSeconds);
   const mins = String(Math.floor(safe / 60)).padStart(2, '0');
@@ -60,17 +136,23 @@ function playCompletionChime() {
     const ctx = new AudioCtx();
     const now = ctx.currentTime;
 
-    [523.25, 659.25].forEach((freq, idx) => {
+    // Warm singing-bowl chime with harmonic overtones
+    [
+      { freq: 432, peak: 0.14, dur: 1.5, delay: 0 },
+      { freq: 648, peak: 0.08, dur: 1.2, delay: 0.05 },
+      { freq: 864, peak: 0.05, dur: 1.0, delay: 0.18 },
+    ].forEach(({ freq, peak, dur, delay }) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.16);
-      gain.gain.setValueAtTime(0.12, now + idx * 0.16);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.4);
+      osc.frequency.setValueAtTime(freq, now + delay);
+      gain.gain.setValueAtTime(0.001, now + delay);
+      gain.gain.linearRampToValueAtTime(peak, now + delay + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(now + idx * 0.16);
-      osc.stop(now + idx * 0.16 + 0.42);
+      osc.start(now + delay);
+      osc.stop(now + delay + dur + 0.05);
     });
   } catch {
     // Audio playback may be blocked if user hasn't interacted yet
@@ -78,6 +160,13 @@ function playCompletionChime() {
 }
 
 export default function App() {
+  const [theme, setTheme] = useState(() => readSavedTheme());
+  const [dailyStats, setDailyStats] = useState(() => readDailyStats());
+  const [notifPermission, setNotifPermission] = useState(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  );
+  const [cheerToast, setCheerToast] = useState('');
+
   const [session, setSession] = useState(() => readSavedSession());
   const [hasJoined, setHasJoined] = useState(false);
   const [isJoining, setIsJoining] = useState(() => Boolean(readSavedSession()));
@@ -99,6 +188,15 @@ export default function App() {
 
   const sessionRef = useRef(session);
   sessionRef.current = session;
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore
+    }
+  }, [theme]);
 
   useEffect(() => {
     if (session && !socket.connected) {
@@ -171,6 +269,19 @@ export default function App() {
       }
     };
 
+    const onReactionUpdate = ({ messageId, reactions }) => {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, reactions } : m))
+      );
+    };
+
+    const onCheer = ({ fromUsername, toUsername }) => {
+      setCheerToast(`✨ ${fromUsername} cheered ${toUsername} on!`);
+      setTimeout(() => {
+        setCheerToast('');
+      }, 3200);
+    };
+
     const onTyping = (names) => {
       setTypingUsers(names || []);
     };
@@ -179,8 +290,45 @@ export default function App() {
       setTimer(nextTimer);
     };
 
-    const onTimerCompleted = () => {
+    const onTimerCompleted = ({ completedMode, earnedMinutes } = {}) => {
       playCompletionChime();
+
+      const isFocus = completedMode === 'focus' || completedMode === 'custom';
+      if (isFocus) {
+        const mins = Number(earnedMinutes) || 25;
+        setDailyStats((prev) => {
+          const today = getLocalDateKey();
+          const yesterday = getYesterdayKey();
+          const baseSessions = prev.date === today ? prev.sessions : 0;
+          const baseMins = prev.date === today ? prev.minutes : 0;
+          let nextStreak = prev.streak || 0;
+          if (prev.lastActiveDate !== today) {
+            nextStreak = prev.lastActiveDate === yesterday ? nextStreak + 1 : 1;
+          }
+          const updated = {
+            date: today,
+            sessions: baseSessions + 1,
+            minutes: baseMins + mins,
+            dailyGoal: prev.dailyGoal || 4,
+            streak: nextStreak,
+            lastActiveDate: today,
+          };
+          saveDailyStats(updated);
+          return updated;
+        });
+      }
+
+      if (
+        typeof Notification !== 'undefined' &&
+        Notification.permission === 'granted' &&
+        document.visibilityState !== 'visible'
+      ) {
+        new Notification('FocusRoom Timer', {
+          body: isFocus
+            ? 'Focus session complete! Time for a break.'
+            : 'Break finished! Ready for your next focus session.',
+        });
+      }
     };
 
     socket.on('connect', onConnect);
@@ -189,6 +337,8 @@ export default function App() {
     socket.on('room:error', onRoomError);
     socket.on('room:users', onRoomUsers);
     socket.on('chat:message', onChatMessage);
+    socket.on('chat:reactionUpdate', onReactionUpdate);
+    socket.on('room:cheer', onCheer);
     socket.on('room:typing', onTyping);
     socket.on('timer:state', onTimerState);
     socket.on('timer:completed', onTimerCompleted);
@@ -200,11 +350,36 @@ export default function App() {
       socket.off('room:error', onRoomError);
       socket.off('room:users', onRoomUsers);
       socket.off('chat:message', onChatMessage);
+      socket.off('chat:reactionUpdate', onReactionUpdate);
+      socket.off('room:cheer', onCheer);
       socket.off('room:typing', onTyping);
       socket.off('timer:state', onTimerState);
       socket.off('timer:completed', onTimerCompleted);
     };
   }, []);
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  const handleRequestNotifications = async () => {
+    if (typeof Notification === 'undefined') return;
+    try {
+      const result = await Notification.requestPermission();
+      setNotifPermission(result);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleAdjustDailyGoal = (delta) => {
+    setDailyStats((prev) => {
+      const nextGoal = Math.max(1, Math.min(12, (prev.dailyGoal || 4) + delta));
+      const updated = { ...prev, dailyGoal: nextGoal };
+      saveDailyStats(updated);
+      return updated;
+    });
+  };
 
   const handleSelectMobileTab = (tab) => {
     setMobileTab(tab);
@@ -269,6 +444,8 @@ export default function App() {
 
   return (
     <div className="workspace-shell" data-mode={timer.mode}>
+      {cheerToast && <div className="cheer-toast">{cheerToast}</div>}
+
       <header className="topbar">
         <div className="topbar-left">
           <div className="brand-badge">F</div>
@@ -284,6 +461,24 @@ export default function App() {
         </div>
 
         <div className="topbar-right">
+          {notifPermission !== 'unsupported' && notifPermission !== 'granted' && (
+            <button
+              type="button"
+              className="icon-pill-btn"
+              onClick={handleRequestNotifications}
+              title="Enable session end alerts"
+            >
+              Alerts
+            </button>
+          )}
+          <button
+            type="button"
+            className="icon-pill-btn"
+            onClick={handleToggleTheme}
+            title={theme === 'dark' ? 'Switch to Warm Parchment' : 'Switch to Midnight Espresso'}
+          >
+            {theme === 'dark' ? 'Light' : 'Dark'}
+          </button>
           <span className={`status-badge ${isConnected ? '' : 'offline'}`}>
             <span className="status-dot" />
             <span className="status-text">{isConnected ? 'Live' : 'Reconnecting'}</span>
@@ -325,11 +520,17 @@ export default function App() {
           users={users}
           currentSocketId={currentUser?.socketId || socket.id}
           onSetGoal={(payload) => socket.emit('user:setGoal', payload)}
+          onAddTask={(text) => socket.emit('user:addTask', { text })}
+          onToggleTask={(taskId) => socket.emit('user:toggleTask', { taskId })}
+          onDeleteTask={(taskId) => socket.emit('user:deleteTask', { taskId })}
+          onCheerUser={(targetSocketId) => socket.emit('user:cheer', { targetSocketId })}
           className={mobileTab !== 'users' ? 'mobile-hidden' : ''}
         />
 
         <PomodoroTimer
           timer={timer}
+          dailyStats={dailyStats}
+          onAdjustDailyGoal={handleAdjustDailyGoal}
           onStart={() => socket.emit('timer:start')}
           onPause={() => socket.emit('timer:pause')}
           onReset={() => socket.emit('timer:reset')}
@@ -345,6 +546,9 @@ export default function App() {
           currentSocketId={currentUser?.socketId || socket.id}
           currentUsername={currentUser?.username || session?.username}
           onSendMessage={(text) => socket.emit('chat:send', { text })}
+          onToggleReaction={(messageId, emoji) =>
+            socket.emit('chat:react', { messageId, emoji })
+          }
           onTypingChange={(isTyping) => socket.emit('chat:typing', { isTyping })}
           className={mobileTab !== 'chat' ? 'mobile-hidden' : ''}
         />

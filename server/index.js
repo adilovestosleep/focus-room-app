@@ -58,8 +58,28 @@ io.on('connection', (socket) => {
     roomManager.setUserGoal(socket, payload);
   });
 
+  socket.on('user:addTask', (payload = {}) => {
+    roomManager.addUserTask(socket, payload.text);
+  });
+
+  socket.on('user:toggleTask', (payload = {}) => {
+    roomManager.toggleUserTask(socket, payload.taskId);
+  });
+
+  socket.on('user:deleteTask', (payload = {}) => {
+    roomManager.deleteUserTask(socket, payload.taskId);
+  });
+
+  socket.on('user:cheer', (payload = {}) => {
+    roomManager.cheerUser(socket, payload.targetSocketId);
+  });
+
   socket.on('chat:send', (payload = {}) => {
     roomManager.sendMessage(socket, payload.text);
+  });
+
+  socket.on('chat:react', (payload = {}) => {
+    roomManager.toggleMessageReaction(socket, payload);
   });
 
   socket.on('chat:typing', (payload = {}) => {

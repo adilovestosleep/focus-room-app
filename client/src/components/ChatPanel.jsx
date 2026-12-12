@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
+const QUICK_EMOJIS = ['👏', '🔥', '☕', '❤️'];
+
 function formatClock(timestamp) {
   return new Date(timestamp).toLocaleTimeString([], {
     hour: '2-digit',
@@ -13,16 +15,18 @@ export default function ChatPanel({
   currentSocketId,
   currentUsername,
   onSendMessage,
+  onToggleReaction,
   onTypingChange,
   className = '',
 }) {
   const [draft, setDraft] = useState('');
+  const [activeReactMsgId, setActiveReactMsgId] = useState(null);
   const bottomRef = useRef(null);
   const typingTimeoutRef = useRef(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages.length]);
 
   useEffect(() => {
     return () => {
@@ -72,6 +76,11 @@ export default function ChatPanel({
           }
 
           const isMine = msg.senderSocketId === currentSocketId;
+          const reactionEntries = Object.entries(msg.reactions || {}).filter(
+            ([, usersList]) => Array.isArray(usersList) && usersList.length > 0
+          );
+          const pickerOpen = activeReactMsgId === msg.id;
+
           return (
             <div
               key={msg.id}
@@ -83,12 +92,65 @@ export default function ChatPanel({
               >
                 {msg.sender.charAt(0).toUpperCase()}
               </div>
-              <div className="chat-bubble">
-                <div className="chat-meta">
-                  <span className="chat-sender">{msg.sender}</span>
-                  <span className="chat-time">{formatClock(msg.timestamp)}</span>
+              <div className="chat-bubble-wrap">
+                <div className="chat-bubble">
+                  <div className="chat-meta">
+                    <span className="chat-sender">{msg.sender}</span>
+                    <div className="chat-meta-right">
+                      <span className="chat-time">{formatClock(msg.timestamp)}</span>
+                      <button
+                        type="button"
+                        className="react-trigger-btn"
+                        onClick={() =>
+                          setActiveReactMsgId((prev) => (prev === msg.id ? null : msg.id))
+                        }
+                        title="Add reaction"
+                        aria-label="Add reaction"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                  <div className="chat-text">{msg.text}</div>
                 </div>
-                <div className="chat-text">{msg.text}</div>
+
+                {(pickerOpen || reactionEntries.length > 0) && (
+                  <div className={`reactions-row ${isMine ? 'mine' : ''}`}>
+                    {reactionEntries.map(([emoji, usersList]) => {
+                      const reactedByMe = usersList.includes(currentUsername);
+                      return (
+                        <button
+                          key={emoji}
+                          type="button"
+                          className={`reaction-pill ${reactedByMe ? 'active' : ''}`}
+                          onClick={() => onToggleReaction(msg.id, emoji)}
+                          title={usersList.join(', ')}
+                        >
+                          <span>{emoji}</span>
+                          <span className="reaction-count">{usersList.length}</span>
+                        </button>
+                      );
+                    })}
+
+                    {pickerOpen && (
+                      <div className="emoji-picker-inline">
+                        {QUICK_EMOJIS.map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            className="emoji-choice-btn"
+                            onClick={() => {
+                              onToggleReaction(msg.id, emoji);
+                              setActiveReactMsgId(null);
+                            }}
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           );

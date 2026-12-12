@@ -4,10 +4,16 @@ export default function OnlineUsers({
   users,
   currentSocketId,
   onSetGoal,
+  onAddTask,
+  onToggleTask,
+  onDeleteTask,
+  onCheerUser,
   className = '',
 }) {
   const me = users.find((u) => u.socketId === currentSocketId);
   const [goalDraft, setGoalDraft] = useState(me?.goal || '');
+  const [taskDraft, setTaskDraft] = useState('');
+  const [cheeredId, setCheeredId] = useState(null);
 
   useEffect(() => {
     setGoalDraft(me?.goal || '');
@@ -22,6 +28,24 @@ export default function OnlineUsers({
     if (!me?.goal) return;
     onSetGoal({ goalDone: !me.goalDone });
   };
+
+  const handleAddTask = (e) => {
+    e.preventDefault();
+    const clean = taskDraft.trim();
+    if (!clean) return;
+    onAddTask(clean);
+    setTaskDraft('');
+  };
+
+  const handleCheer = (targetSocketId) => {
+    onCheerUser(targetSocketId);
+    setCheeredId(targetSocketId);
+    setTimeout(() => {
+      setCheeredId((prev) => (prev === targetSocketId ? null : prev));
+    }, 1200);
+  };
+
+  const myTasks = me?.tasks || [];
 
   return (
     <aside className={`panel ${className}`}>
@@ -59,10 +83,60 @@ export default function OnlineUsers({
         )}
       </form>
 
+      <div className="mini-tasks-box">
+        <form className="goal-input-row" onSubmit={handleAddTask}>
+          <input
+            className="goal-input"
+            type="text"
+            placeholder={
+              myTasks.length >= 5 ? 'Max 5 mini-tasks' : 'Add mini-task (e.g. 10 MCQs)...'
+            }
+            maxLength={60}
+            disabled={myTasks.length >= 5}
+            value={taskDraft}
+            onChange={(e) => setTaskDraft(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="btn btn-secondary btn-compact"
+            disabled={myTasks.length >= 5}
+          >
+            +
+          </button>
+        </form>
+
+        {myTasks.length > 0 && (
+          <div className="my-tasks-list">
+            {myTasks.map((task) => (
+              <div key={task.id} className="my-task-item">
+                <button
+                  type="button"
+                  className={`task-check-btn ${task.done ? 'done' : ''}`}
+                  onClick={() => onToggleTask(task.id)}
+                  aria-label={task.done ? 'Mark task incomplete' : 'Mark task complete'}
+                >
+                  {task.done ? '✓' : ''}
+                </button>
+                <span className={`task-text ${task.done ? 'done' : ''}`}>{task.text}</span>
+                <button
+                  type="button"
+                  className="task-del-btn"
+                  onClick={() => onDeleteTask(task.id)}
+                  aria-label="Remove task"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="users-list">
         {users.map((user) => {
           const isMe = user.socketId === currentSocketId;
           const initial = user.username.charAt(0).toUpperCase();
+          const userTasks = user.tasks || [];
 
           return (
             <div key={user.socketId} className="user-row">
@@ -84,8 +158,30 @@ export default function OnlineUsers({
                     {user.goalDone ? `✓ ${user.goal}` : user.goal}
                   </div>
                 )}
+                {userTasks.length > 0 && (
+                  <div className="user-mini-tasks">
+                    {userTasks.map((t) => (
+                      <div key={t.id} className={`user-mini-task ${t.done ? 'done' : ''}`}>
+                        <span>{t.done ? '☑' : '☐'}</span>
+                        <span>{t.text}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-              <span className="online-dot" title="Online" />
+              {!isMe ? (
+                <button
+                  type="button"
+                  className={`cheer-btn ${cheeredId === user.socketId ? 'cheered' : ''}`}
+                  onClick={() => handleCheer(user.socketId)}
+                  title={`Cheer ${user.username} on`}
+                  aria-label={`Cheer ${user.username} on`}
+                >
+                  {cheeredId === user.socketId ? '✨' : '👏'}
+                </button>
+              ) : (
+                <span className="online-dot" title="Online" />
+              )}
             </div>
           );
         })}
