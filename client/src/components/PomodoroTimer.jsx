@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AmbientAudioEngine } from '../utils/ambientAudio';
+import FocusTree from './FocusTree';
 
 const MODE_CONFIG = {
   focus: { label: 'Focus', short: 'Focus', color: '#8B5A2B', glow: 'rgba(139, 90, 43, 0.28)' },
@@ -32,6 +33,7 @@ function formatTime(totalSeconds) {
 
 export default function PomodoroTimer({
   timer,
+  treeStatus = 'growing',
   dailyStats,
   onAdjustDailyGoal,
   onStart,
@@ -172,9 +174,22 @@ export default function PomodoroTimer({
         </svg>
 
         <div className="ring-center">
+          <FocusTree
+            mode={timer.mode}
+            durationSeconds={timer.durationSeconds}
+            remainingSeconds={timer.remainingSeconds}
+            isRunning={timer.isRunning}
+            treeStatus={treeStatus}
+          />
           <div className="timer-digits">{formatTime(timer.remainingSeconds)}</div>
           <div className="timer-label" style={{ color: config.color }}>
-            {timer.isRunning ? `${config.label} • Running` : `${config.label} • Paused`}
+            {treeStatus === 'dead'
+              ? 'Tree Withered'
+              : treeStatus === 'bloomed'
+              ? 'Tree Grown!'
+              : timer.isRunning
+              ? `${config.label} • Running`
+              : `${config.label} • Paused`}
           </div>
         </div>
       </div>

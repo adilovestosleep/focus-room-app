@@ -1747,3 +1747,90 @@ input {
     padding-bottom: max(18px, env(safe-area-inset-bottom));
   }
 }
+
+
+/* Focus Tree inside Timer Ring */
+.focus-tree-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+.focus-tree-svg {
+  overflow: visible;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tree-anim-pop {
+  transform-origin: 32px 50px;
+  animation: treePop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tree-anim-bloom {
+  transform-origin: 32px 50px;
+  animation: treeBloom 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tree-anim-wither {
+  transform-origin: 32px 50px;
+  animation: treeWither 0.55s ease;
+}
+
+@keyframes treePop {
+  from {
+    opacity: 0;
+    transform: scale(0.78) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes treeBloom {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.85);
+  }
+  60% {
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes treeWither {
+  0% {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  40% {
+    transform: rotate(-4deg) scale(0.95);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+    opacity: 0.85;
+  }
+}
+
+.ring-center .timer-digits {
+  font-size: 46px;
+}
+
+@media (max-width: 960px) {
+  .focus-tree-svg {
+    width: 52px;
+    height: 46px;
+  }
+
+  .ring-center .timer-digits {
+    font-size: 36px;
+  }
+
+  .ring-center .timer-label {
+    font-size: 10px;
+    margin-top: 3px;
+  }
+}

@@ -166,6 +166,7 @@ export default function App() {
     typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
   );
   const [cheerToast, setCheerToast] = useState('');
+  const [treeStatus, setTreeStatus] = useState('growing');
 
   const [session, setSession] = useState(() => readSavedSession());
   const [hasJoined, setHasJoined] = useState(false);
@@ -288,6 +289,9 @@ export default function App() {
 
     const onTimerState = (nextTimer) => {
       setTimer(nextTimer);
+      if (nextTimer?.isRunning) {
+        setTreeStatus('growing');
+      }
     };
 
     const onTimerCompleted = ({ completedMode, earnedMinutes } = {}) => {
@@ -295,6 +299,7 @@ export default function App() {
 
       const isFocus = completedMode === 'focus' || completedMode === 'custom';
       if (isFocus) {
+        setTreeStatus('bloomed');
         const mins = Number(earnedMinutes) || 25;
         setDailyStats((prev) => {
           const today = getLocalDateKey();
@@ -542,14 +547,41 @@ export default function App() {
 
         <PomodoroTimer
           timer={timer}
+          treeStatus={treeStatus}
           dailyStats={dailyStats}
           onAdjustDailyGoal={handleAdjustDailyGoal}
-          onStart={() => socket.emit('timer:start')}
+          onStart={() => {
+            setTreeStatus('growing');
+            socket.emit('timer:start');
+          }}
           onPause={() => socket.emit('timer:pause')}
-          onReset={() => socket.emit('timer:reset')}
-          onSetMode={(mode) => socket.emit('timer:setMode', { mode })}
-          onSetCustom={(minutes) => socket.emit('timer:setCustom', { minutes })}
-          onSkip={() => socket.emit('timer:skip')}
+          onReset={() => {
+            const isFocus = timer.mode === 'focus' || timer.mode === 'custom';
+            if (isFocus && (timer.isRunning || timer.remainingSeconds < timer.durationSeconds)) {
+              setTreeStatus('dead');
+            }
+            socket.emit('timer:reset');
+          }}
+          onSetMode={(mode) => {
+            const isFocus = timer.mode === 'focus' || timer.mode === 'custom';
+            if (isFocus && (timer.isRunning || timer.remainingSeconds < timer.durationSeconds)) {
+              setTreeStatus('dead');
+            } else {
+              setTreeStatus('growing');
+            }
+            socket.emit('timer:setMode', { mode });
+          }}
+          onSetCustom={(minutes) => {
+            setTreeStatus('growing');
+            socket.emit('timer:setCustom', { minutes });
+          }}
+          onSkip={() => {
+            const isFocus = timer.mode === 'focus' || timer.mode === 'custom';
+            if (isFocus && (timer.isRunning || timer.remainingSeconds < timer.durationSeconds)) {
+              setTreeStatus('dead');
+            }
+            socket.emit('timer:skip');
+          }}
           className={mobileTab !== 'timer' ? 'mobile-hidden' : ''}
         />
 
