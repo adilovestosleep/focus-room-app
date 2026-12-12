@@ -9,6 +9,13 @@ const SESSION_STORAGE_KEY = 'focusroom_session';
 const THEME_STORAGE_KEY = 'focusroom_theme';
 const DAILY_STATS_KEY = 'focusroom_daily_stats';
 
+const LOCAL_PRESETS = {
+  focus: 25 * 60,
+  shortBreak: 5 * 60,
+  longBreak: 15 * 60,
+  custom: 45 * 60,
+};
+
 const INITIAL_TIMER = {
   mode: 'focus',
   durationSeconds: 25 * 60,
@@ -552,14 +559,33 @@ export default function App() {
           onAdjustDailyGoal={handleAdjustDailyGoal}
           onStart={() => {
             setTreeStatus('growing');
+            setTimer((prev) => ({
+              ...prev,
+              isRunning: true,
+              remainingSeconds: prev.remainingSeconds <= 0 ? prev.durationSeconds : prev.remainingSeconds,
+              updatedBy: currentUser?.username || 'You',
+            }));
             socket.emit('timer:start');
           }}
-          onPause={() => socket.emit('timer:pause')}
+          onPause={() => {
+            setTimer((prev) => ({
+              ...prev,
+              isRunning: false,
+              updatedBy: currentUser?.username || 'You',
+            }));
+            socket.emit('timer:pause');
+          }}
           onReset={() => {
             const isFocus = timer.mode === 'focus' || timer.mode === 'custom';
             if (isFocus && (timer.isRunning || timer.remainingSeconds < timer.durationSeconds)) {
               setTreeStatus('dead');
             }
+            setTimer((prev) => ({
+              ...prev,
+              isRunning: false,
+              remainingSeconds: prev.durationSeconds,
+              updatedBy: currentUser?.username || 'You',
+            }));
             socket.emit('timer:reset');
           }}
           onSetMode={(mode) => {
@@ -569,11 +595,30 @@ export default function App() {
             } else {
               setTreeStatus('growing');
             }
+            const nextSecs = LOCAL_PRESETS[mode] || 25 * 60;
+            setTimer((prev) => ({
+              ...prev,
+              mode,
+              durationSeconds: nextSecs,
+              remainingSeconds: nextSecs,
+              isRunning: false,
+              updatedBy: currentUser?.username || 'You',
+            }));
             socket.emit('timer:setMode', { mode });
           }}
           onSetCustom={(minutes) => {
             setTreeStatus('growing');
-            socket.emit('timer:setCustom', { minutes });
+            const clamped = Math.max(1, Math.min(180, Math.round(Number(minutes) || 45)));
+            const nextSecs = clamped * 60;
+            setTimer((prev) => ({
+              ...prev,
+              mode: 'custom',
+              durationSeconds: nextSecs,
+              remainingSeconds: nextSecs,
+              isRunning: false,
+              updatedBy: currentUser?.username || 'You',
+            }));
+            socket.emit('timer:setCustom', { minutes: clamped });
           }}
           onSkip={() => {
             const isFocus = timer.mode === 'focus' || timer.mode === 'custom';
