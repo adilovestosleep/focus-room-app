@@ -48,6 +48,7 @@ export default function PomodoroTimer({
   const [levels, setLevels] = useState({ rain: 0, thunder: 0, brown: 0, fire: 0 });
   const [activePreset, setActivePreset] = useState('off');
   const [openDrawer, setOpenDrawer] = useState(null); // 'sound' | 'daily' | null
+  const [summaryCopied, setSummaryCopied] = useState(false);
   const engineRef = useRef(null);
 
   useEffect(() => {
@@ -57,11 +58,43 @@ export default function PomodoroTimer({
   }, [timer.mode, timer.durationSeconds]);
 
   useEffect(() => {
+    if (!openDrawer) return undefined;
+    const handleOutside = (e) => {
+      if (e.target.closest('.drawer-card') || e.target.closest('.utility-pills-row')) {
+        return;
+      }
+      setOpenDrawer(null);
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, [openDrawer]);
+
+  useEffect(() => {
     engineRef.current = new AmbientAudioEngine();
     return () => {
       engineRef.current?.stop();
     };
   }, []);
+
+  const handleCopyDailySummary = async () => {
+    const sessions = dailyStats?.sessions || 0;
+    const goal = dailyStats?.dailyGoal || 4;
+    const mins = dailyStats?.minutes || 0;
+    const streak = dailyStats?.streak || 0;
+    const trees = (dailyStats?.forest || [])
+      .map((item) => (item === 'bloomed' ? '🌳' : '🥀'))
+      .join('');
+    const parts = [`FocusRoom: ${sessions}/${goal} sessions`, `${mins}m`];
+    if (trees) parts.push(trees);
+    if (streak > 0) parts.push(`🔥 ${streak}d streak`);
+    try {
+      await navigator.clipboard.writeText(parts.join(' • '));
+      setSummaryCopied(true);
+      setTimeout(() => setSummaryCopied(false), 1600);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
 
   const applyLevels = (nextLevels, presetId = 'custom') => {
     setLevels(nextLevels);
@@ -350,6 +383,13 @@ export default function PomodoroTimer({
               </div>
             </div>
           )}
+          <button
+            type="button"
+            className="share-summary-btn"
+            onClick={handleCopyDailySummary}
+          >
+            {summaryCopied ? 'Copied summary ✓' : 'Copy Today’s Summary'}
+          </button>
         </div>
       )}
 

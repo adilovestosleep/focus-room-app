@@ -8,6 +8,8 @@ import ChatPanel from './components/ChatPanel';
 const SESSION_STORAGE_KEY = 'focusroom_session';
 const THEME_STORAGE_KEY = 'focusroom_theme';
 const DAILY_STATS_KEY = 'focusroom_daily_stats';
+const CHAT_SOUND_KEY = 'focusroom_chat_sound';
+const MOBILE_TAB_ORDER = ['timer', 'chat', 'users'];
 
 const LOCAL_PRESETS = {
   focus: 25 * 60,
@@ -139,6 +141,29 @@ function formatMiniTime(totalSeconds) {
   return `${mins}:${secs}`;
 }
 
+function playChatPing() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, now);
+    osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
+    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.18);
+    setTimeout(() => ctx.close().catch(() => {}), 250);
+  } catch {
+    // Ignore
+  }
+}
+
 function playCompletionChime() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -177,6 +202,16 @@ export default function App() {
   );
   const [cheerToast, setCheerToast] = useState('');
   const [treeStatus, setTreeStatus] = useState('growing');
+  const [chatSoundEnabled, setChatSoundEnabled] = useState(() => {
+    try {
+      return localStorage.getItem(CHAT_SOUND_KEY) !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const chatSoundRef = useRef(chatSoundEnabled);
+  chatSoundRef.current = chatSoundEnabled;
+  const swipeStartRef = useRef(null);
 
   const [session, setSession] = useState(() => readSavedSession());
   const [hasJoined, setHasJoined] = useState(false);
@@ -332,8 +367,16 @@ export default function App() {
         }
         return [...prev, msg];
       });
-      if (wasNew && msg.type === 'message' && mobileTabRef.current !== 'chat') {
-        setUnreadCount((count) => count + 1);
+      if (wasNew && msg.type === 'message') {
+        const fromOther = msg.sender !== sessionRef.current?.username;
+        if (mobileTabRef.current !== 'chat') {
+          setUnreadCount((count) => count + 1);
+          if (fromOther && chatSoundRef.current) {
+            playChatPing();
+          }
+        } else if (document.visibilityState !== 'visible' && fromOther && chatSoundRef.current) {
+          playChatPing();
+        }
       }
     };
 
@@ -507,6 +550,43 @@ export default function App() {
     });
   };
 
+  const handleToggleChatSound = () => {
+    setChatSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(CHAT_SOUND_KEY, String(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
+
+  const handleTouchStart = (e) => {
+    if (e.target.closest('input, textarea, .volume-slider')) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTouchEnd = (e) => {
+    if (!swipeStartRef.current) return;
+    const touch = e.changedTouches[0];
+    const dx = touch.clientX - swipeStartRef.current.x;
+    const dy = touch.clientY - swipeStartRef.current.y;
+    swipeStartRef.current = null;
+
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    const idx = MOBILE_TAB_ORDER.indexOf(mobileTabRef.current);
+    if (dx < 0 && idx < MOBILE_TAB_ORDER.length - 1) {
+      handleSelectMobileTab(MOBILE_TAB_ORDER[idx + 1]);
+    } else if (dx > 0 && idx > 0) {
+      handleSelectMobileTab(MOBILE_TAB_ORDER[idx - 1]);
+    }
+  };
+
   const handleSelectMobileTab = (tab) => {
     setMobileTab(tab);
     if (tab === 'chat') {
@@ -655,7 +735,7 @@ export default function App() {
         </button>
       </nav>
 
-      <main className="workspace-grid">
+      <main className="workspace-grid" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
         <OnlineUsers
           users={users}
           currentSocketId={currentUser?.socketId || socket.id}
@@ -752,6 +832,8 @@ export default function App() {
           messages={messages}
           typingUsers={typingUsers}
           isConnected={isConnected}
+          chatSoundEnabled={chatSoundEnabled}
+          onToggleChatSound={handleToggleChatSound}
           currentSocketId={currentUser?.socketId || socket.id}
           currentUsername={currentUser?.username || session?.username}
           onSendMessage={handleSendMessage}

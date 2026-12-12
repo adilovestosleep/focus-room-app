@@ -11,6 +11,27 @@ function triggerHaptic(duration = 12) {
       // Ignore if blocked by browser
     }
   }
+  // Subtle tactile pop sound for devices without web vibration (e.g. iPhone Safari)
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.035);
+    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.045);
+    setTimeout(() => ctx.close().catch(() => {}), 100);
+  } catch {
+    // Ignore
+  }
 }
 
 function formatClock(timestamp) {
@@ -44,6 +65,8 @@ export default function ChatPanel({
   messages,
   typingUsers,
   isConnected = true,
+  chatSoundEnabled = true,
+  onToggleChatSound,
   currentSocketId,
   currentUsername,
   onSendMessage,
@@ -81,6 +104,21 @@ export default function ChatPanel({
       setShowScrollBtn(true);
     }
   }, [messages.length, currentSocketId, currentUsername]);
+
+  useEffect(() => {
+    if (!activeReactMsgId) return undefined;
+    const handleOutside = (e) => {
+      if (
+        e.target.closest('.emoji-picker-inline') ||
+        e.target.closest('.react-trigger-btn')
+      ) {
+        return;
+      }
+      setActiveReactMsgId(null);
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, [activeReactMsgId]);
 
   useEffect(() => {
     return () => {
@@ -177,7 +215,20 @@ export default function ChatPanel({
           <h2>Live Chat</h2>
           {!isConnected && <span className="chat-offline-pill">Reconnecting…</span>}
         </div>
-        <span className="room-chip-count">{messages.length}</span>
+        <div className="chat-header-actions">
+          {onToggleChatSound && (
+            <button
+              type="button"
+              className="chat-sound-btn"
+              onClick={onToggleChatSound}
+              title={chatSoundEnabled ? 'Mute chat ping' : 'Unmute chat ping'}
+              aria-label={chatSoundEnabled ? 'Mute chat ping' : 'Unmute chat ping'}
+            >
+              {chatSoundEnabled ? '🔔' : '🔕'}
+            </button>
+          )}
+          <span className="room-chip-count">{messages.length}</span>
+        </div>
       </div>
 
       <div className="chat-messages-wrap">
