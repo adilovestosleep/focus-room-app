@@ -147,6 +147,24 @@ class RoomManager {
       }
     }
 
+    // If this socket is already in the target room (e.g. tab visibility resync),
+    // re-send room:state without spamming leave/join system messages.
+    if (this.socketToRoom.get(socket.id) === roomId && existingRoom) {
+      const existingUser = existingRoom.users.get(socket.id);
+      if (existingUser) {
+        socket.emit('room:state', {
+          roomId: existingRoom.id,
+          hasPassword: Boolean(existingRoom.passwordHash),
+          currentUser: existingUser,
+          users: this.serializeUsers(existingRoom),
+          messages: existingRoom.messages,
+          timer: this.serializeTimer(existingRoom.timer),
+          typingUsers: Array.from(existingRoom.typingUsers),
+        });
+        return { room: existingRoom, user: existingUser };
+      }
+    }
+
     this.leaveRoom(socket);
 
     let room = this.rooms.get(roomId);
@@ -291,7 +309,7 @@ class RoomManager {
     });
   }
 
-  sendMessage(socket, text) {
+  sendMessage(socket, payload) {
     const roomId = this.socketToRoom.get(socket.id);
     if (!roomId) return null;
 
@@ -299,7 +317,10 @@ class RoomManager {
     const user = room?.users.get(socket.id);
     if (!room || !user) return null;
 
-    const trimmed = String(text || '').trim().slice(0, 1000);
+    const rawText = typeof payload === 'string' ? payload : payload?.text;
+    const clientId = typeof payload === 'object' && payload?.clientId ? String(payload.clientId) : null;
+
+    const trimmed = String(rawText || '').trim().slice(0, 1000);
     if (!trimmed) return null;
 
     room.typingUsers.delete(user.username);
@@ -307,6 +328,7 @@ class RoomManager {
 
     const message = {
       id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      clientId,
       type: 'message',
       sender: user.username,
       senderSocketId: user.socketId,

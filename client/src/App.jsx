@@ -200,6 +200,10 @@ export default function App() {
   const sessionRef = useRef(session);
   sessionRef.current = session;
 
+  const pendingQueueRef = useRef([]);
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     try {
@@ -278,7 +282,15 @@ export default function App() {
       setHasPassword(Boolean(payload.hasPassword));
       setCurrentUser(payload.currentUser);
       setUsers(payload.users || []);
-      setMessages(payload.messages || []);
+      const serverMsgs = payload.messages || [];
+      setMessages((prev) => {
+        const serverIds = new Set(serverMsgs.map((m) => m.id));
+        const serverClientIds = new Set(serverMsgs.map((m) => m.clientId).filter(Boolean));
+        const stillPending = prev.filter(
+          (m) => m.status && !serverIds.has(m.id) && !serverClientIds.has(m.clientId)
+        );
+        return [...serverMsgs, ...stillPending];
+      });
       setTimer(payload.timer || INITIAL_TIMER);
       setTypingUsers(payload.typingUsers || []);
       setHasJoined(true);
@@ -286,6 +298,11 @@ export default function App() {
       setJoinError('');
       if (sessionRef.current) {
         saveSession(sessionRef.current);
+      }
+      if (pendingQueueRef.current.length > 0) {
+        const toFlush = [...pendingQueueRef.current];
+        pendingQueueRef.current = [];
+        toFlush.forEach((item) => sendWithAck(item));
       }
     };
 
@@ -303,8 +320,19 @@ export default function App() {
     };
 
     const onChatMessage = (msg) => {
-      setMessages((prev) => [...prev, msg]);
-      if (msg.type === 'message' && mobileTabRef.current !== 'chat') {
+      let wasNew = false;
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === msg.id)) {
+          return prev;
+        }
+        wasNew = true;
+        if (msg.clientId) {
+          const withoutPending = prev.filter((m) => m.clientId !== msg.clientId);
+          return [...withoutPending, msg];
+        }
+        return [...prev, msg];
+      });
+      if (wasNew && msg.type === 'message' && mobileTabRef.current !== 'chat') {
         setUnreadCount((count) => count + 1);
       }
     };
@@ -415,6 +443,45 @@ export default function App() {
       saveDailyStats(updated);
       return updated;
     });
+  };
+
+  const sendWithAck = (item) => {
+    socket.emit('chat:send', item, (ack) => {
+      if (ack?.ok && ack.message) {
+        setMessages((prev) => {
+          const filtered = prev.filter(
+            (m) => m.id !== ack.message.id && m.clientId !== item.clientId
+          );
+          return [...filtered, ack.message];
+        });
+      }
+    });
+  };
+
+  const handleSendMessage = (rawText) => {
+    const clean = String(rawText || '').trim().slice(0, 1000);
+    if (!clean) return;
+    const clientId = `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const optimistic = {
+      id: clientId,
+      clientId,
+      type: 'message',
+      sender: currentUserRef.current?.username || sessionRef.current?.username || 'You',
+      senderSocketId: currentUserRef.current?.socketId || socket.id,
+      color: currentUserRef.current?.color || '#8B5A2B',
+      text: clean,
+      reactions: {},
+      timestamp: Date.now(),
+      status: socket.connected ? 'sending' : 'queued',
+    };
+
+    setMessages((prev) => [...prev, optimistic]);
+
+    if (socket.connected) {
+      sendWithAck({ text: clean, clientId });
+    } else {
+      pendingQueueRef.current.push({ text: clean, clientId });
+    }
   };
 
   const handleToggleTheme = () => {
@@ -684,9 +751,10 @@ export default function App() {
         <ChatPanel
           messages={messages}
           typingUsers={typingUsers}
+          isConnected={isConnected}
           currentSocketId={currentUser?.socketId || socket.id}
           currentUsername={currentUser?.username || session?.username}
-          onSendMessage={(text) => socket.emit('chat:send', { text })}
+          onSendMessage={handleSendMessage}
           onToggleReaction={(messageId, emoji) =>
             socket.emit('chat:react', { messageId, emoji })
           }

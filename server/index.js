@@ -74,8 +74,11 @@ io.on('connection', (socket) => {
     roomManager.cheerUser(socket, payload.targetSocketId);
   });
 
-  socket.on('chat:send', (payload = {}) => {
-    roomManager.sendMessage(socket, payload.text);
+  socket.on('chat:send', (payload = {}, ack) => {
+    const message = roomManager.sendMessage(socket, payload);
+    if (typeof ack === 'function') {
+      ack(message ? { ok: true, message } : { ok: false });
+    }
   });
 
   socket.on('chat:react', (payload = {}) => {

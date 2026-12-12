@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 const QUICK_EMOJIS = ['👏', '🔥', '☕', '❤️'];
+const URL_SPLIT_REGEX = /(https?:\/\/[^\s]+)/g;
 
 function formatClock(timestamp) {
   return new Date(timestamp).toLocaleTimeString([], {
@@ -9,9 +10,30 @@ function formatClock(timestamp) {
   });
 }
 
+function renderMessageText(text) {
+  const parts = String(text || '').split(URL_SPLIT_REGEX);
+  return parts.map((part, idx) => {
+    if (part.startsWith('http://') || part.startsWith('https://')) {
+      return (
+        <a
+          key={idx}
+          href={part}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="chat-link"
+        >
+          {part}
+        </a>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 export default function ChatPanel({
   messages,
   typingUsers,
+  isConnected = true,
   currentSocketId,
   currentUsername,
   onSendMessage,
@@ -21,22 +43,94 @@ export default function ChatPanel({
 }) {
   const [draft, setDraft] = useState('');
   const [activeReactMsgId, setActiveReactMsgId] = useState(null);
+  const [showScrollBtn, setShowScrollBtn] = useState(false);
+
+  const listRef = useRef(null);
   const bottomRef = useRef(null);
+  const textareaRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+  const nearBottomRef = useRef(true);
+  const longPressTimerRef = useRef(null);
+  const pointerStartRef = useRef({ x: 0, y: 0 });
+
+  const scrollToBottom = (behavior = 'smooth') => {
+    bottomRef.current?.scrollIntoView({ behavior });
+    setShowScrollBtn(false);
+    nearBottomRef.current = true;
+  };
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length]);
+    const lastMsg = messages[messages.length - 1];
+    const isMine =
+      lastMsg &&
+      (lastMsg.senderSocketId === currentSocketId || lastMsg.sender === currentUsername);
+
+    if (nearBottomRef.current || isMine) {
+      scrollToBottom('smooth');
+    } else if (messages.length > 0) {
+      setShowScrollBtn(true);
+    }
+  }, [messages.length, currentSocketId, currentUsername]);
 
   useEffect(() => {
     return () => {
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
     };
   }, []);
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleBubblePointerDown = (e, msg) => {
+    if (msg.status) return;
+    cancelLongPress();
+    pointerStartRef.current = { x: e.clientX, y: e.clientY };
+    longPressTimerRef.current = setTimeout(() => {
+      if (navigator.vibrate) {
+        try {
+          navigator.vibrate(12);
+        } catch {
+          // Ignore
+        }
+      }
+      setActiveReactMsgId((prev) => (prev === msg.id ? null : msg.id));
+    }, 420);
+  };
+
+  const handleBubblePointerMove = (e) => {
+    if (!longPressTimerRef.current) return;
+    const dx = Math.abs(e.clientX - pointerStartRef.current.x);
+    const dy = Math.abs(e.clientY - pointerStartRef.current.y);
+    if (dx > 10 || dy > 10) {
+      cancelLongPress();
+    }
+  };
+
+  const handleScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const isNear = distFromBottom < 90;
+    nearBottomRef.current = isNear;
+    if (isNear && showScrollBtn) {
+      setShowScrollBtn(false);
+    }
+  };
 
   const handleInputChange = (e) => {
     const value = e.target.value;
     setDraft(value);
+
+    // Auto-resize textarea up to 4 lines
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${Math.min(96, textareaRef.current.scrollHeight)}px`;
+    }
 
     onTypingChange(Boolean(value.trim()));
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
@@ -47,13 +141,27 @@ export default function ChatPanel({
     }
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const submitMessage = () => {
     if (!draft.trim()) return;
     onSendMessage(draft);
     setDraft('');
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
     onTypingChange(false);
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    submitMessage();
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      submitMessage();
+    }
   };
 
   const othersTyping = typingUsers.filter((name) => name !== currentUsername);
@@ -61,101 +169,157 @@ export default function ChatPanel({
   return (
     <section className={`panel chat-panel ${className}`}>
       <div className="panel-header">
-        <h2>Live Chat</h2>
+        <div className="chat-header-title">
+          <h2>Live Chat</h2>
+          {!isConnected && <span className="chat-offline-pill">Reconnecting…</span>}
+        </div>
         <span className="room-chip-count">{messages.length}</span>
       </div>
 
-      <div className="chat-messages">
-        {messages.map((msg) => {
-          if (msg.type === 'system') {
-            return (
-              <div key={msg.id} className="system-msg">
-                {msg.text}
-              </div>
-            );
-          }
+      <div className="chat-messages-wrap">
+        <div className="chat-messages" ref={listRef} onScroll={handleScroll}>
+          {messages.length === 0 && (
+            <div className="chat-empty-state">
+              No messages yet — say hello or share what you&apos;re working on.
+            </div>
+          )}
 
-          const isMine = msg.senderSocketId === currentSocketId;
-          const reactionEntries = Object.entries(msg.reactions || {}).filter(
-            ([, usersList]) => Array.isArray(usersList) && usersList.length > 0
-          );
-          const pickerOpen = activeReactMsgId === msg.id;
-
-          return (
-            <div
-              key={msg.id}
-              className={`chat-bubble-row ${isMine ? 'mine' : ''}`}
-            >
-              <div
-                className="avatar"
-                style={{ backgroundColor: msg.color || '#8B5A2B' }}
-              >
-                {msg.sender.charAt(0).toUpperCase()}
-              </div>
-              <div className="chat-bubble-wrap">
-                <div className="chat-bubble">
-                  <div className="chat-meta">
-                    <span className="chat-sender">{msg.sender}</span>
-                    <div className="chat-meta-right">
-                      <span className="chat-time">{formatClock(msg.timestamp)}</span>
-                      <button
-                        type="button"
-                        className="react-trigger-btn"
-                        onClick={() =>
-                          setActiveReactMsgId((prev) => (prev === msg.id ? null : msg.id))
-                        }
-                        title="Add reaction"
-                        aria-label="Add reaction"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                  <div className="chat-text">{msg.text}</div>
+          {messages.map((msg, idx) => {
+            if (msg.type === 'system') {
+              return (
+                <div key={msg.id} className="system-msg">
+                  {msg.text}
                 </div>
+              );
+            }
 
-                {(pickerOpen || reactionEntries.length > 0) && (
-                  <div className={`reactions-row ${isMine ? 'mine' : ''}`}>
-                    {reactionEntries.map(([emoji, usersList]) => {
-                      const reactedByMe = usersList.includes(currentUsername);
-                      return (
-                        <button
-                          key={emoji}
-                          type="button"
-                          className={`reaction-pill ${reactedByMe ? 'active' : ''}`}
-                          onClick={() => onToggleReaction(msg.id, emoji)}
-                          title={usersList.join(', ')}
-                        >
-                          <span>{emoji}</span>
-                          <span className="reaction-count">{usersList.length}</span>
-                        </button>
-                      );
-                    })}
+            const prev = messages[idx - 1];
+            const isGrouped =
+              prev &&
+              prev.type === 'message' &&
+              prev.sender === msg.sender &&
+              msg.timestamp - prev.timestamp < 2 * 60 * 1000;
 
-                    {pickerOpen && (
-                      <div className="emoji-picker-inline">
-                        {QUICK_EMOJIS.map((emoji) => (
-                          <button
-                            key={emoji}
-                            type="button"
-                            className="emoji-choice-btn"
-                            onClick={() => {
-                              onToggleReaction(msg.id, emoji);
-                              setActiveReactMsgId(null);
-                            }}
-                          >
-                            {emoji}
-                          </button>
-                        ))}
+            const isMine =
+              msg.senderSocketId === currentSocketId || msg.sender === currentUsername;
+            const reactionEntries = Object.entries(msg.reactions || {}).filter(
+              ([, usersList]) => Array.isArray(usersList) && usersList.length > 0
+            );
+            const pickerOpen = activeReactMsgId === msg.id;
+
+            return (
+              <div
+                key={msg.id}
+                className={`chat-bubble-row ${isMine ? 'mine' : ''} ${
+                  isGrouped ? 'grouped' : ''
+                } ${msg.status ? 'pending' : ''}`}
+              >
+                {!isGrouped ? (
+                  <div
+                    className="avatar"
+                    style={{ backgroundColor: msg.color || '#8B5A2B' }}
+                  >
+                    {msg.sender.charAt(0).toUpperCase()}
+                  </div>
+                ) : (
+                  <div className="avatar-spacer" />
+                )}
+
+                <div className="chat-bubble-wrap">
+                  <div
+                    className="chat-bubble"
+                    onPointerDown={(e) => handleBubblePointerDown(e, msg)}
+                    onPointerMove={handleBubblePointerMove}
+                    onPointerUp={cancelLongPress}
+                    onPointerCancel={cancelLongPress}
+                    onContextMenu={(e) => {
+                      if (msg.status) return;
+                      e.preventDefault();
+                      setActiveReactMsgId((p) => (p === msg.id ? null : msg.id));
+                    }}
+                  >
+                    {!isGrouped && (
+                      <div className="chat-meta">
+                        <span className="chat-sender">{msg.sender}</span>
+                        <div className="chat-meta-right">
+                          <span className="chat-time">{formatClock(msg.timestamp)}</span>
+                          {!msg.status && (
+                            <button
+                              type="button"
+                              className="react-trigger-btn"
+                              onClick={() =>
+                                setActiveReactMsgId((p) => (p === msg.id ? null : msg.id))
+                              }
+                              title="Add reaction"
+                              aria-label="Add reaction"
+                            >
+                              +
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    <div className="chat-text">{renderMessageText(msg.text)}</div>
+                    {msg.status && (
+                      <div className="msg-status-label">
+                        {msg.status === 'queued' ? 'Queued • offline' : 'Sending…'}
                       </div>
                     )}
                   </div>
-                )}
+
+                  {(pickerOpen || reactionEntries.length > 0) && (
+                    <div className={`reactions-row ${isMine ? 'mine' : ''}`}>
+                      {reactionEntries.map(([emoji, usersList]) => {
+                        const reactedByMe = usersList.includes(currentUsername);
+                        return (
+                          <button
+                            key={emoji}
+                            type="button"
+                            className={`reaction-pill ${reactedByMe ? 'active' : ''}`}
+                            onClick={() => onToggleReaction(msg.id, emoji)}
+                            title={usersList.join(', ')}
+                          >
+                            <span>{emoji}</span>
+                            <span className="reaction-count">{usersList.length}</span>
+                          </button>
+                        );
+                      })}
+
+                      {pickerOpen && (
+                        <div className="emoji-picker-inline">
+                          {QUICK_EMOJIS.map((emoji) => (
+                            <button
+                              key={emoji}
+                              type="button"
+                              className="emoji-choice-btn"
+                              onClick={() => {
+                                onToggleReaction(msg.id, emoji);
+                                setActiveReactMsgId(null);
+                              }}
+                            >
+                              {emoji}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          );
-        })}
-        <div ref={bottomRef} />
+            );
+          })}
+          <div ref={bottomRef} />
+        </div>
+
+        {showScrollBtn && (
+          <button
+            type="button"
+            className="jump-latest-btn"
+            onClick={() => scrollToBottom('smooth')}
+          >
+            ↓ New messages
+          </button>
+        )}
       </div>
 
       <div className="typing-bar">
@@ -164,13 +328,15 @@ export default function ChatPanel({
       </div>
 
       <form className="chat-form" onSubmit={handleSubmit}>
-        <input
-          className="text-input"
-          type="text"
-          placeholder="Message the room..."
+        <textarea
+          ref={textareaRef}
+          rows={1}
+          className="text-input chat-textarea"
+          placeholder={isConnected ? 'Message the room...' : 'Offline — messages will queue...'}
           maxLength={1000}
           value={draft}
           onChange={handleInputChange}
+          onKeyDown={handleKeyDown}
         />
         <button type="submit" className="btn btn-secondary">
           Send
