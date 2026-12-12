@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AmbientAudioEngine } from '../utils/ambientAudio';
 
 const MODE_CONFIG = {
   focus: { label: 'Focus', color: '#8B5A2B', glow: 'rgba(139, 90, 43, 0.28)' },
@@ -6,6 +7,13 @@ const MODE_CONFIG = {
   longBreak: { label: 'Long Break', color: '#B4694E', glow: 'rgba(180, 105, 78, 0.28)' },
   custom: { label: 'Custom', color: '#5C3D2E', glow: 'rgba(92, 61, 46, 0.28)' },
 };
+
+const SOUND_OPTIONS = [
+  { id: 'off', label: 'Off' },
+  { id: 'rain', label: 'Rain' },
+  { id: 'thunder', label: 'Thunder' },
+  { id: 'brown', label: 'Brown Noise' },
+];
 
 function formatTime(totalSeconds) {
   const safe = Math.max(0, totalSeconds);
@@ -25,8 +33,9 @@ export default function PomodoroTimer({
   className = '',
 }) {
   const [customMinutes, setCustomMinutes] = useState('45');
-  const [rainOn, setRainOn] = useState(false);
-  const audioRef = useRef(null);
+  const [soundMode, setSoundMode] = useState('off');
+  const [volume, setVolume] = useState(0.55);
+  const engineRef = useRef(null);
 
   useEffect(() => {
     if (timer.mode === 'custom' && timer.durationSeconds > 0) {
@@ -35,72 +44,21 @@ export default function PomodoroTimer({
   }, [timer.mode, timer.durationSeconds]);
 
   useEffect(() => {
+    engineRef.current = new AmbientAudioEngine();
     return () => {
-      if (audioRef.current) {
-        try {
-          audioRef.current.source.stop();
-          audioRef.current.ctx.close();
-        } catch {
-          // Ignore cleanup errors
-        }
-        audioRef.current = null;
-      }
+      engineRef.current?.stop();
     };
   }, []);
 
-  const toggleAmbientRain = () => {
-    if (rainOn) {
-      if (audioRef.current) {
-        try {
-          audioRef.current.source.stop();
-          audioRef.current.ctx.close();
-        } catch {
-          // Ignore
-        }
-        audioRef.current = null;
-      }
-      setRainOn(false);
-      return;
-    }
+  const handleSelectSound = (nextMode) => {
+    setSoundMode(nextMode);
+    engineRef.current?.start(nextMode, volume);
+  };
 
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const bufferSize = ctx.sampleRate * 2;
-      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const output = buffer.getChannelData(0);
-
-      // Soft brown noise for warm rain-like study ambience
-      let lastOut = 0;
-      for (let i = 0; i < bufferSize; i += 1) {
-        const white = Math.random() * 2 - 1;
-        output[i] = (lastOut + 0.02 * white) / 1.02;
-        lastOut = output[i];
-        output[i] *= 2.5;
-      }
-
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true;
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 520;
-
-      const gain = ctx.createGain();
-      gain.gain.value = 0.22;
-
-      source.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-      source.start();
-
-      audioRef.current = { ctx, source };
-      setRainOn(true);
-    } catch {
-      // Browser blocked audio
-    }
+  const handleVolumeChange = (e) => {
+    const nextVol = Number(e.target.value);
+    setVolume(nextVol);
+    engineRef.current?.setVolume(nextVol);
   };
 
   const config = MODE_CONFIG[timer.mode] || MODE_CONFIG.focus;
@@ -156,11 +114,11 @@ export default function PomodoroTimer({
         </form>
       )}
 
-      <div className="ring-wrapper">
+      <div className={`ring-wrapper ${timer.isRunning ? 'running' : ''}`}>
         <svg className="ring-svg" width="264" height="264" viewBox="0 0 264 264">
           <defs>
             <filter id="ring-glow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor={config.glow} />
+              <feDropShadow dx="0" dy="0" stdDeviation="5" floodColor={config.glow} />
             </filter>
           </defs>
           <circle
@@ -224,19 +182,41 @@ export default function PomodoroTimer({
         </button>
       </div>
 
-      <div className="timer-footer">
-        <div className="timer-footer-pills">
-          <span className="session-pill">
-            Sessions: <strong>{timer.completedSessions}</strong>
-          </span>
-          <button
-            type="button"
-            className={`sound-pill ${rainOn ? 'active' : ''}`}
-            onClick={toggleAmbientRain}
-          >
-            {rainOn ? 'Rain Sound: On' : 'Rain Sound: Off'}
-          </button>
+      <div className="sound-bar" aria-label="Ambient study sounds">
+        <div className="sound-pills">
+          {SOUND_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className={`sound-pill ${soundMode === opt.id ? 'active' : ''}`}
+              onClick={() => handleSelectSound(opt.id)}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
+
+        {soundMode !== 'off' && (
+          <div className="volume-row">
+            <span className="volume-label">Vol</span>
+            <input
+              type="range"
+              min="0.1"
+              max="1"
+              step="0.05"
+              value={volume}
+              onChange={handleVolumeChange}
+              className="volume-slider"
+              aria-label="Ambient sound volume"
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="timer-footer">
+        <span className="session-pill">
+          Sessions completed: <strong>{timer.completedSessions}</strong>
+        </span>
         <span className="updated-by">Synced • Last updated by {timer.updatedBy}</span>
       </div>
     </section>
